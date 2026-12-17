@@ -8,6 +8,14 @@ export interface PostResponse {
   updatedAtUtc: string;
   isEdited: boolean;
   commentCount: number;
+  likeCount: number;
+  isLikedByCurrentUser: boolean;
+}
+
+export interface PostLikeResponse {
+  postId: string;
+  likeCount: number;
+  isLikedByCurrentUser: boolean;
 }
 
 export interface FeedResponse {

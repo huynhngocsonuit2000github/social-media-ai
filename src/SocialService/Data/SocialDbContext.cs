@@ -8,6 +8,7 @@ public sealed class SocialDbContext(DbContextOptions<SocialDbContext> options) :
     public DbSet<PostEntity> Posts => Set<PostEntity>();
     public DbSet<CommentEntity> Comments => Set<CommentEntity>();
     public DbSet<NotificationEntity> Notifications => Set<NotificationEntity>();
+    public DbSet<PostLikeEntity> PostLikes => Set<PostLikeEntity>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -78,6 +79,21 @@ public sealed class SocialDbContext(DbContextOptions<SocialDbContext> options) :
                 .HasForeignKey(x => x.PostId)
                 .OnDelete(DeleteBehavior.Cascade);
         });
+
+        modelBuilder.Entity<PostLikeEntity>(entity =>
+        {
+            entity.ToTable("post_likes", "social");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.PostId).IsRequired();
+            entity.Property(x => x.UserId).IsRequired();
+            entity.Property(x => x.CreatedAtUtc).IsRequired();
+            entity.HasIndex(x => new { x.PostId, x.UserId }).IsUnique();
+            entity.HasIndex(x => x.PostId);
+            entity.HasOne<PostEntity>()
+                .WithMany()
+                .HasForeignKey(x => x.PostId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
     }
 }
 
@@ -124,5 +140,13 @@ public sealed class NotificationEntity
     public string Type { get; set; } = string.Empty;
     public string Message { get; set; } = string.Empty;
     public bool IsRead { get; set; }
+    public DateTimeOffset CreatedAtUtc { get; set; }
+}
+
+public sealed class PostLikeEntity
+{
+    public Guid Id { get; set; }
+    public Guid PostId { get; set; }
+    public Guid UserId { get; set; }
     public DateTimeOffset CreatedAtUtc { get; set; }
 }

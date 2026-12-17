@@ -138,7 +138,17 @@ public sealed record PostResponse(
     DateTimeOffset CreatedAtUtc,
     DateTimeOffset UpdatedAtUtc,
     bool IsEdited,
-    int CommentCount = 0);
+    int CommentCount = 0,
+    int LikeCount = 0,
+    bool IsLikedByCurrentUser = false);
+
+/// <summary>
+/// Response payload returned after liking or unliking a post.
+/// </summary>
+public sealed record PostLikeResponse(
+    Guid PostId,
+    int LikeCount,
+    bool IsLikedByCurrentUser);
 
 /// <summary>
 /// Latest-first news feed response payload.

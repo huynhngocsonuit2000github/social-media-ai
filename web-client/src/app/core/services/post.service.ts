@@ -8,6 +8,7 @@ import {
   CreateCommentRequest,
   CreatePostRequest,
   FeedResponse,
+  PostLikeResponse,
   PostResponse,
   UpdatePostRequest
 } from '../models/post.models';
@@ -43,5 +44,13 @@ export class PostService {
 
   createComment(postId: string, request: CreateCommentRequest): Observable<CommentResponse> {
     return this.http.post<CommentResponse>(`${this.apiBaseUrl}/posts/${postId}/comments`, request);
+  }
+
+  likePost(id: string): Observable<PostLikeResponse> {
+    return this.http.post<PostLikeResponse>(`${this.apiBaseUrl}/posts/${id}/like`, {});
+  }
+
+  unlikePost(id: string): Observable<PostLikeResponse> {
+    return this.http.delete<PostLikeResponse>(`${this.apiBaseUrl}/posts/${id}/like`);
   }
 }
