@@ -79,4 +79,22 @@ describe('PostService', () => {
     const deleteReq = httpMock.expectOne((r) => r.url.endsWith('/posts/p1') && r.method === 'DELETE');
     deleteReq.flush(null);
   });
+
+  it('likes and unlikes a post', () => {
+    service.likePost('p1').subscribe((res) => {
+      expect(res.postId).toBe('p1');
+      expect(res.likeCount).toBe(1);
+      expect(res.isLikedByCurrentUser).toBe(true);
+    });
+    const likeReq = httpMock.expectOne((r) => r.url.endsWith('/posts/p1/like') && r.method === 'POST');
+    likeReq.flush({ postId: 'p1', likeCount: 1, isLikedByCurrentUser: true });
+
+    service.unlikePost('p1').subscribe((res) => {
+      expect(res.postId).toBe('p1');
+      expect(res.likeCount).toBe(0);
+      expect(res.isLikedByCurrentUser).toBe(false);
+    });
+    const unlikeReq = httpMock.expectOne((r) => r.url.endsWith('/posts/p1/like') && r.method === 'DELETE');
+    unlikeReq.flush({ postId: 'p1', likeCount: 0, isLikedByCurrentUser: false });
+  });
 });

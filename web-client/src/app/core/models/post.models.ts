@@ -7,6 +7,14 @@ export interface PostResponse {
   createdAtUtc: string;
   updatedAtUtc: string;
   isEdited: boolean;
+  likeCount: number;
+  isLikedByCurrentUser: boolean;
+}
+
+export interface PostLikeResponse {
+  postId: string;
+  likeCount: number;
+  isLikedByCurrentUser: boolean;
 }
 
 export interface FeedResponse {

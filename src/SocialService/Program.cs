@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Text;
@@ -95,10 +96,11 @@ app.MapGet("/api/social/me", (ClaimsPrincipal principal) =>
     return identity is null ? Results.Unauthorized() : Results.Ok(identity);
 }).RequireAuthorization();
 
-app.MapGet("/api/posts", async (SocialDbContext dbContext, int? limit, int? offset, CancellationToken ct) =>
+app.MapGet("/api/posts", async (ClaimsPrincipal principal, SocialDbContext dbContext, int? limit, int? offset, CancellationToken ct) =>
 {
     var normalizedLimit = Math.Clamp(limit ?? 50, 1, 100);
     var normalizedOffset = Math.Max(offset ?? 0, 0);
+    var currentUserId = ExtractUserIdentity(principal)?.UserId;
 
     var totalCount = await dbContext.Posts.CountAsync(ct);
     var postEntities = await dbContext.Posts
@@ -109,12 +111,36 @@ app.MapGet("/api/posts", async (SocialDbContext dbContext, int? limit, int? offs
         .Take(normalizedLimit)
         .ToListAsync(ct);
 
-    var posts = postEntities.Select(ToPostResponse).ToList();
+    var postIds = postEntities.Select(p => p.Id).ToList();
+    var likeCounts = postIds.Count == 0
+        ? new Dictionary<Guid, int>()
+        : await dbContext.PostLikes
+            .AsNoTracking()
+            .Where(l => postIds.Contains(l.PostId))
+            .GroupBy(l => l.PostId)
+            .Select(g => new { PostId = g.Key, Count = g.Count() })
+            .ToDictionaryAsync(x => x.PostId, x => x.Count, ct);
+
+    var likedPostIds = currentUserId is null || postIds.Count == 0
+        ? new HashSet<Guid>()
+        : (await dbContext.PostLikes
+            .AsNoTracking()
+            .Where(l => postIds.Contains(l.PostId) && l.UserId == currentUserId.Value)
+            .Select(l => l.PostId)
+            .ToListAsync(ct))
+            .ToHashSet();
+
+    var posts = postEntities
+        .Select(p => ToPostResponse(
+            p,
+            likeCounts.GetValueOrDefault(p.Id),
+            likedPostIds.Contains(p.Id)))
+        .ToList();
 
     return Results.Ok(new FeedResponse(posts, totalCount));
 });
 
-app.MapGet("/api/posts/{id:guid}", async (Guid id, SocialDbContext dbContext, CancellationToken ct) =>
+app.MapGet("/api/posts/{id:guid}", async (Guid id, ClaimsPrincipal principal, SocialDbContext dbContext, CancellationToken ct) =>
 {
     var post = await dbContext.Posts
         .AsNoTracking()
@@ -125,7 +151,13 @@ app.MapGet("/api/posts/{id:guid}", async (Guid id, SocialDbContext dbContext, Ca
         return Results.NotFound(new ApiErrorResponse("post_not_found", "Post was not found.", DateTimeOffset.UtcNow));
     }
 
-    return Results.Ok(ToPostResponse(post));
+    var currentUserId = ExtractUserIdentity(principal)?.UserId;
+    var likeCount = await dbContext.PostLikes.AsNoTracking().CountAsync(l => l.PostId == id, ct);
+    var isLiked = currentUserId is not null && await dbContext.PostLikes
+        .AsNoTracking()
+        .AnyAsync(l => l.PostId == id && l.UserId == currentUserId.Value, ct);
+
+    return Results.Ok(ToPostResponse(post, likeCount, isLiked));
 });
 
 app.MapPost("/api/posts", async (CreatePostRequest request, ClaimsPrincipal principal, SocialDbContext dbContext, CancellationToken ct) =>
@@ -191,7 +223,10 @@ app.MapPut("/api/posts/{id:guid}", async (Guid id, UpdatePostRequest request, Cl
     post.UpdatedAtUtc = DateTimeOffset.UtcNow;
     await dbContext.SaveChangesAsync(ct);
 
-    return Results.Ok(ToPostResponse(post));
+    var likeCount = await dbContext.PostLikes.AsNoTracking().CountAsync(l => l.PostId == id, ct);
+    var isLiked = await dbContext.PostLikes.AsNoTracking().AnyAsync(l => l.PostId == id && l.UserId == identity.UserId, ct);
+
+    return Results.Ok(ToPostResponse(post, likeCount, isLiked));
 }).RequireAuthorization();
 
 app.MapDelete("/api/posts/{id:guid}", async (Guid id, ClaimsPrincipal principal, SocialDbContext dbContext, CancellationToken ct) =>
@@ -219,6 +254,105 @@ app.MapDelete("/api/posts/{id:guid}", async (Guid id, ClaimsPrincipal principal,
     await dbContext.SaveChangesAsync(ct);
 
     return Results.NoContent();
+}).RequireAuthorization();
+
+var likeLocks = new ConcurrentDictionary<(Guid PostId, Guid UserId), SemaphoreSlim>();
+
+app.MapPost("/api/posts/{id:guid}/like", async (Guid id, ClaimsPrincipal principal, SocialDbContext dbContext, CancellationToken ct) =>
+{
+    var identity = ExtractUserIdentity(principal);
+    if (identity is null)
+    {
+        return Results.Unauthorized();
+    }
+
+    var postExists = await dbContext.Posts.AsNoTracking().AnyAsync(p => p.Id == id, ct);
+    if (!postExists)
+    {
+        return Results.NotFound(new ApiErrorResponse("post_not_found", "Post was not found.", DateTimeOffset.UtcNow));
+    }
+
+    var likeLock = likeLocks.GetOrAdd((id, identity.UserId), _ => new SemaphoreSlim(1, 1));
+    await likeLock.WaitAsync(ct);
+    try
+    {
+        var alreadyLiked = await dbContext.PostLikes
+            .AsNoTracking()
+            .AnyAsync(l => l.PostId == id && l.UserId == identity.UserId, ct);
+
+        if (!alreadyLiked)
+        {
+            var like = new PostLikeEntity
+            {
+                Id = Guid.NewGuid(),
+                PostId = id,
+                UserId = identity.UserId,
+                CreatedAtUtc = DateTimeOffset.UtcNow
+            };
+            dbContext.PostLikes.Add(like);
+
+            try
+            {
+                await dbContext.SaveChangesAsync(ct);
+            }
+            catch (DbUpdateException)
+            {
+                // Concurrent like request for the same (PostId, UserId) pair: treat as idempotent.
+                dbContext.Entry(like).State = EntityState.Detached;
+            }
+        }
+    }
+    finally
+    {
+        likeLock.Release();
+    }
+
+    var likeCount = await dbContext.PostLikes.AsNoTracking().CountAsync(l => l.PostId == id, ct);
+    return Results.Ok(new PostLikeResponse(id, likeCount, true));
+}).RequireAuthorization();
+
+app.MapDelete("/api/posts/{id:guid}/like", async (Guid id, ClaimsPrincipal principal, SocialDbContext dbContext, CancellationToken ct) =>
+{
+    var identity = ExtractUserIdentity(principal);
+    if (identity is null)
+    {
+        return Results.Unauthorized();
+    }
+
+    var postExists = await dbContext.Posts.AsNoTracking().AnyAsync(p => p.Id == id, ct);
+    if (!postExists)
+    {
+        return Results.NotFound(new ApiErrorResponse("post_not_found", "Post was not found.", DateTimeOffset.UtcNow));
+    }
+
+    var likeLock = likeLocks.GetOrAdd((id, identity.UserId), _ => new SemaphoreSlim(1, 1));
+    await likeLock.WaitAsync(ct);
+    try
+    {
+        var existingLike = await dbContext.PostLikes
+            .FirstOrDefaultAsync(l => l.PostId == id && l.UserId == identity.UserId, ct);
+
+        if (existingLike is not null)
+        {
+            dbContext.PostLikes.Remove(existingLike);
+            try
+            {
+                await dbContext.SaveChangesAsync(ct);
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                // Concurrent unlike request already removed the row.
+                dbContext.Entry(existingLike).State = EntityState.Detached;
+            }
+        }
+    }
+    finally
+    {
+        likeLock.Release();
+    }
+
+    var likeCount = await dbContext.PostLikes.AsNoTracking().CountAsync(l => l.PostId == id, ct);
+    return Results.Ok(new PostLikeResponse(id, likeCount, false));
 }).RequireAuthorization();
 
 app.Run();
@@ -255,7 +389,7 @@ static string? ValidatePostContent(string? content)
     return null;
 }
 
-static PostResponse ToPostResponse(PostEntity post) =>
+static PostResponse ToPostResponse(PostEntity post, int likeCount = 0, bool isLikedByCurrentUser = false) =>
     new(
         post.Id,
         post.AuthorId,
@@ -264,7 +398,9 @@ static PostResponse ToPostResponse(PostEntity post) =>
         post.Content,
         post.CreatedAtUtc,
         post.UpdatedAtUtc,
-        post.UpdatedAtUtc > post.CreatedAtUtc);
+        post.UpdatedAtUtc > post.CreatedAtUtc,
+        likeCount,
+        isLikedByCurrentUser);
 
 static async Task InitializeDatabaseSafelyAsync(WebApplication app)
 {
