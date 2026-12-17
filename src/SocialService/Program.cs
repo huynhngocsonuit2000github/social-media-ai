@@ -91,11 +91,145 @@ app.MapGet("/api/social/health", BuildHealthResponseAsync);
 app.MapGet("/api/social/status", BuildStatusResponseAsync);
 app.MapGet("/api/social/me", (ClaimsPrincipal principal) =>
 {
+    var identity = ExtractUserIdentity(principal);
+    return identity is null ? Results.Unauthorized() : Results.Ok(identity);
+}).RequireAuthorization();
+
+app.MapGet("/api/posts", async (SocialDbContext dbContext, int? limit, int? offset, CancellationToken ct) =>
+{
+    var normalizedLimit = Math.Clamp(limit ?? 50, 1, 100);
+    var normalizedOffset = Math.Max(offset ?? 0, 0);
+
+    var totalCount = await dbContext.Posts.CountAsync(ct);
+    var postEntities = await dbContext.Posts
+        .AsNoTracking()
+        .OrderByDescending(p => p.CreatedAtUtc)
+        .ThenByDescending(p => p.Id)
+        .Skip(normalizedOffset)
+        .Take(normalizedLimit)
+        .ToListAsync(ct);
+
+    var posts = postEntities.Select(ToPostResponse).ToList();
+
+    return Results.Ok(new FeedResponse(posts, totalCount));
+});
+
+app.MapGet("/api/posts/{id:guid}", async (Guid id, SocialDbContext dbContext, CancellationToken ct) =>
+{
+    var post = await dbContext.Posts
+        .AsNoTracking()
+        .FirstOrDefaultAsync(p => p.Id == id, ct);
+
+    if (post is null)
+    {
+        return Results.NotFound(new ApiErrorResponse("post_not_found", "Post was not found.", DateTimeOffset.UtcNow));
+    }
+
+    return Results.Ok(ToPostResponse(post));
+});
+
+app.MapPost("/api/posts", async (CreatePostRequest request, ClaimsPrincipal principal, SocialDbContext dbContext, CancellationToken ct) =>
+{
+    var identity = ExtractUserIdentity(principal);
+    if (identity is null)
+    {
+        return Results.Unauthorized();
+    }
+
+    var validationError = ValidatePostContent(request.Content);
+    if (validationError is not null)
+    {
+        return Results.BadRequest(new ApiErrorResponse("validation_error", validationError, DateTimeOffset.UtcNow));
+    }
+
+    var now = DateTimeOffset.UtcNow;
+    var post = new PostEntity
+    {
+        Id = Guid.NewGuid(),
+        AuthorId = identity.UserId,
+        AuthorUsername = identity.Username,
+        AuthorDisplayName = identity.DisplayName,
+        Content = request.Content.Trim(),
+        CreatedAtUtc = now,
+        UpdatedAtUtc = now
+    };
+
+    dbContext.Posts.Add(post);
+    await dbContext.SaveChangesAsync(ct);
+
+    return Results.Created($"/api/posts/{post.Id}", ToPostResponse(post));
+}).RequireAuthorization();
+
+app.MapPut("/api/posts/{id:guid}", async (Guid id, UpdatePostRequest request, ClaimsPrincipal principal, SocialDbContext dbContext, CancellationToken ct) =>
+{
+    var identity = ExtractUserIdentity(principal);
+    if (identity is null)
+    {
+        return Results.Unauthorized();
+    }
+
+    var post = await dbContext.Posts.FirstOrDefaultAsync(p => p.Id == id, ct);
+    if (post is null)
+    {
+        return Results.NotFound(new ApiErrorResponse("post_not_found", "Post was not found.", DateTimeOffset.UtcNow));
+    }
+
+    if (post.AuthorId != identity.UserId)
+    {
+        return Results.Json(
+            new ApiErrorResponse("forbidden", "You can only edit your own posts.", DateTimeOffset.UtcNow),
+            statusCode: StatusCodes.Status403Forbidden);
+    }
+
+    var validationError = ValidatePostContent(request.Content);
+    if (validationError is not null)
+    {
+        return Results.BadRequest(new ApiErrorResponse("validation_error", validationError, DateTimeOffset.UtcNow));
+    }
+
+    post.Content = request.Content.Trim();
+    post.UpdatedAtUtc = DateTimeOffset.UtcNow;
+    await dbContext.SaveChangesAsync(ct);
+
+    return Results.Ok(ToPostResponse(post));
+}).RequireAuthorization();
+
+app.MapDelete("/api/posts/{id:guid}", async (Guid id, ClaimsPrincipal principal, SocialDbContext dbContext, CancellationToken ct) =>
+{
+    var identity = ExtractUserIdentity(principal);
+    if (identity is null)
+    {
+        return Results.Unauthorized();
+    }
+
+    var post = await dbContext.Posts.FirstOrDefaultAsync(p => p.Id == id, ct);
+    if (post is null)
+    {
+        return Results.NotFound(new ApiErrorResponse("post_not_found", "Post was not found.", DateTimeOffset.UtcNow));
+    }
+
+    if (post.AuthorId != identity.UserId)
+    {
+        return Results.Json(
+            new ApiErrorResponse("forbidden", "You can only delete your own posts.", DateTimeOffset.UtcNow),
+            statusCode: StatusCodes.Status403Forbidden);
+    }
+
+    dbContext.Posts.Remove(post);
+    await dbContext.SaveChangesAsync(ct);
+
+    return Results.NoContent();
+}).RequireAuthorization();
+
+app.Run();
+
+static UserIdentityDescriptor? ExtractUserIdentity(ClaimsPrincipal principal)
+{
     var sub = principal.FindFirstValue(JwtRegisteredClaimNames.Sub)
         ?? principal.FindFirstValue(ClaimTypes.NameIdentifier);
     if (!Guid.TryParse(sub, out var userId))
     {
-        return Results.Unauthorized();
+        return null;
     }
 
     var username = principal.FindFirstValue(JwtRegisteredClaimNames.UniqueName)
@@ -103,10 +237,34 @@ app.MapGet("/api/social/me", (ClaimsPrincipal principal) =>
         ?? string.Empty;
     var displayName = principal.FindFirstValue("display_name") ?? username;
 
-    return Results.Ok(new UserIdentityDescriptor(userId, username, displayName));
-}).RequireAuthorization();
+    return new UserIdentityDescriptor(userId, username, displayName);
+}
 
-app.Run();
+static string? ValidatePostContent(string? content)
+{
+    if (string.IsNullOrWhiteSpace(content))
+    {
+        return "Post content is required.";
+    }
+
+    if (content.Trim().Length > 2000)
+    {
+        return "Post content must be 2000 characters or fewer.";
+    }
+
+    return null;
+}
+
+static PostResponse ToPostResponse(PostEntity post) =>
+    new(
+        post.Id,
+        post.AuthorId,
+        post.AuthorUsername,
+        post.AuthorDisplayName,
+        post.Content,
+        post.CreatedAtUtc,
+        post.UpdatedAtUtc,
+        post.UpdatedAtUtc > post.CreatedAtUtc);
 
 static async Task InitializeDatabaseSafelyAsync(WebApplication app)
 {
