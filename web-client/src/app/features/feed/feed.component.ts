@@ -102,8 +102,19 @@ import { PostService } from '../../core/services/post.service';
               <p class="post-content">{{ post.content }}</p>
             }
 
-            @if (isOwner(post) && editingPostId() !== post.id) {
-              <footer class="post-actions">
+            <footer class="post-actions">
+              <button
+                type="button"
+                class="btn-like"
+                [class.liked]="post.isLikedByCurrentUser"
+                (click)="toggleLike(post)"
+                [disabled]="!authService.isAuthenticated() || likingPostId() === post.id"
+                [attr.aria-pressed]="post.isLikedByCurrentUser"
+              >
+                {{ post.isLikedByCurrentUser ? 'Unlike' : 'Like' }} ({{ post.likeCount }})
+              </button>
+
+              @if (isOwner(post) && editingPostId() !== post.id) {
                 <button type="button" class="btn-link" (click)="startEdit(post)">Edit</button>
                 <button
                   type="button"
@@ -113,8 +124,8 @@ import { PostService } from '../../core/services/post.service';
                 >
                   {{ deletingPostId() === post.id ? 'Deleting...' : 'Delete' }}
                 </button>
-              </footer>
-            }
+              }
+            </footer>
           </article>
         }
       </div>
@@ -246,6 +257,25 @@ import { PostService } from '../../core/services/post.service';
       overflow: hidden;
       clip: rect(0, 0, 0, 0);
     }
+    .btn-like {
+      background: #f1f5f9;
+      color: #334155;
+      border: 1px solid #cbd5e1;
+      border-radius: 9999px;
+      padding: 0.25rem 0.75rem;
+      font-size: 0.875rem;
+      cursor: pointer;
+    }
+    .btn-like.liked {
+      background: #dbeafe;
+      color: #1d4ed8;
+      border-color: #93c5fd;
+      font-weight: 600;
+    }
+    .btn-like:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
   `]
 })
 export class FeedComponent implements OnInit {
@@ -258,6 +288,7 @@ export class FeedComponent implements OnInit {
   readonly savingEdit = signal(false);
   readonly editingPostId = signal<string | null>(null);
   readonly deletingPostId = signal<string | null>(null);
+  readonly likingPostId = signal<string | null>(null);
   readonly errorMessage = signal<string | null>(null);
 
   newContent = '';
@@ -353,6 +384,36 @@ export class FeedComponent implements OnInit {
       error: (err) => {
         this.deletingPostId.set(null);
         this.errorMessage.set(err?.error?.message ?? 'Failed to delete post.');
+      }
+    });
+  }
+
+  toggleLike(post: PostResponse): void {
+    if (!this.authService.isAuthenticated()) {
+      return;
+    }
+
+    this.likingPostId.set(post.id);
+    this.errorMessage.set(null);
+
+    const request$ = post.isLikedByCurrentUser
+      ? this.postService.unlikePost(post.id)
+      : this.postService.likePost(post.id);
+
+    request$.subscribe({
+      next: (res) => {
+        this.posts.update((current) =>
+          current.map((item) =>
+            item.id === post.id
+              ? { ...item, likeCount: res.likeCount, isLikedByCurrentUser: res.isLikedByCurrentUser }
+              : item
+          )
+        );
+        this.likingPostId.set(null);
+      },
+      error: (err) => {
+        this.likingPostId.set(null);
+        this.errorMessage.set(err?.error?.message ?? 'Failed to update like.');
       }
     });
   }

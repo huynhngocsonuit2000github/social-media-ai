@@ -6,6 +6,7 @@ public sealed class SocialDbContext(DbContextOptions<SocialDbContext> options) :
 {
     public DbSet<SocialServiceState> ServiceStateRecords => Set<SocialServiceState>();
     public DbSet<PostEntity> Posts => Set<PostEntity>();
+    public DbSet<PostLikeEntity> PostLikes => Set<PostLikeEntity>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -34,6 +35,21 @@ public sealed class SocialDbContext(DbContextOptions<SocialDbContext> options) :
             entity.HasIndex(x => x.CreatedAtUtc);
             entity.HasIndex(x => x.AuthorId);
         });
+
+        modelBuilder.Entity<PostLikeEntity>(entity =>
+        {
+            entity.ToTable("post_likes", "social");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.PostId).IsRequired();
+            entity.Property(x => x.UserId).IsRequired();
+            entity.Property(x => x.CreatedAtUtc).IsRequired();
+            entity.HasIndex(x => new { x.PostId, x.UserId }).IsUnique();
+            entity.HasIndex(x => x.PostId);
+            entity.HasOne<PostEntity>()
+                .WithMany()
+                .HasForeignKey(x => x.PostId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
     }
 }
 
@@ -55,4 +71,12 @@ public sealed class PostEntity
     public string Content { get; set; } = string.Empty;
     public DateTimeOffset CreatedAtUtc { get; set; }
     public DateTimeOffset UpdatedAtUtc { get; set; }
+}
+
+public sealed class PostLikeEntity
+{
+    public Guid Id { get; set; }
+    public Guid PostId { get; set; }
+    public Guid UserId { get; set; }
+    public DateTimeOffset CreatedAtUtc { get; set; }
 }

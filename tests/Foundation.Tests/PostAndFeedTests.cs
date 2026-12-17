@@ -172,4 +172,76 @@ public sealed class PostAndFeedTests
         var bobDelete = await bobClient.DeleteAsync($"/api/posts/{alicePost.Id}");
         Assert.Equal(HttpStatusCode.Forbidden, bobDelete.StatusCode);
     }
+
+    [Fact]
+    public async Task PostLikes_AreUnique_ConcurrentSafe_Authorized_And_Persistent()
+    {
+        var identityDb = $"identity-likes-{Guid.NewGuid():N}";
+        var socialDb = $"social-likes-{Guid.NewGuid():N}";
+
+        using var identityFactory = CreateIdentityFactory(identityDb);
+        using var identityClient = identityFactory.CreateClient();
+        var alice = await RegisterUserAsync(identityClient, "alice", "alice@example.com", "Alice");
+        var bob = await RegisterUserAsync(identityClient, "bob", "bob@example.com", "Bob");
+
+        using var socialFactory = CreateSocialFactory(socialDb);
+        using var anonClient = socialFactory.CreateClient();
+        using var aliceClient = socialFactory.CreateClient();
+        using var bobClient = socialFactory.CreateClient();
+
+        aliceClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", alice.AccessToken);
+        bobClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", bob.AccessToken);
+
+        var createResponse = await aliceClient.PostAsJsonAsync("/api/posts", new CreatePostRequest("Likeable post"));
+        Assert.Equal(HttpStatusCode.Created, createResponse.StatusCode);
+        var post = await createResponse.Content.ReadFromJsonAsync<PostResponse>();
+        Assert.NotNull(post);
+
+        // Unauthorized user cannot like or unlike
+        Assert.Equal(HttpStatusCode.Unauthorized, (await anonClient.PostAsync($"/api/posts/{post.Id}/like", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await anonClient.DeleteAsync($"/api/posts/{post.Id}/like")).StatusCode);
+
+        // Concurrent like requests from Alice produce exactly 1 like
+        var concurrentLikes = await Task.WhenAll(
+            Enumerable.Range(0, 5).Select(_ => aliceClient.PostAsync($"/api/posts/{post.Id}/like", null)));
+        foreach (var resp in concurrentLikes)
+        {
+            Assert.Equal(HttpStatusCode.OK, resp.StatusCode);
+            var likePayload = await resp.Content.ReadFromJsonAsync<PostLikeResponse>();
+            Assert.NotNull(likePayload);
+            Assert.Equal(1, likePayload.LikeCount);
+            Assert.True(likePayload.IsLikedByCurrentUser);
+        }
+
+        // Bob likes the same post -> count becomes 2
+        var bobLikeResp = await bobClient.PostAsync($"/api/posts/{post.Id}/like", null);
+        Assert.Equal(HttpStatusCode.OK, bobLikeResp.StatusCode);
+        var bobLike = await bobLikeResp.Content.ReadFromJsonAsync<PostLikeResponse>();
+        Assert.NotNull(bobLike);
+        Assert.Equal(2, bobLike.LikeCount);
+        Assert.True(bobLike.IsLikedByCurrentUser);
+
+        // Alice unlikes -> count becomes 1, Alice sees IsLikedByCurrentUser=false, Bob sees true
+        var aliceUnlikeResp = await aliceClient.DeleteAsync($"/api/posts/{post.Id}/like");
+        Assert.Equal(HttpStatusCode.OK, aliceUnlikeResp.StatusCode);
+        var aliceUnlike = await aliceUnlikeResp.Content.ReadFromJsonAsync<PostLikeResponse>();
+        Assert.NotNull(aliceUnlike);
+        Assert.Equal(1, aliceUnlike.LikeCount);
+        Assert.False(aliceUnlike.IsLikedByCurrentUser);
+
+        // Persistence across restart
+        using var restartedFactory = CreateSocialFactory(socialDb);
+        using var restartedBobClient = restartedFactory.CreateClient();
+        restartedBobClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", bob.AccessToken);
+        var persistedPost = await restartedBobClient.GetFromJsonAsync<PostResponse>($"/api/posts/{post.Id}");
+        Assert.NotNull(persistedPost);
+        Assert.Equal(1, persistedPost.LikeCount);
+        Assert.True(persistedPost.IsLikedByCurrentUser);
+
+        // Deleted post cannot be liked
+        var deleteResp = await aliceClient.DeleteAsync($"/api/posts/{post.Id}");
+        Assert.Equal(HttpStatusCode.NoContent, deleteResp.StatusCode);
+        var likeDeletedResp = await bobClient.PostAsync($"/api/posts/{post.Id}/like", null);
+        Assert.Equal(HttpStatusCode.NotFound, likeDeletedResp.StatusCode);
+    }
 }
