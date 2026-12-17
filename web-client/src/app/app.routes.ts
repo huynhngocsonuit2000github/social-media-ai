@@ -4,6 +4,7 @@ import { ArchitectureComponent } from './features/architecture/architecture.comp
 import { LoginComponent } from './features/auth/login.component';
 import { RegisterComponent } from './features/auth/register.component';
 import { DashboardComponent } from './features/dashboard/dashboard.component';
+import { FeedComponent } from './features/feed/feed.component';
 import { ProfileComponent } from './features/profile/profile.component';
 
 export const routes: Routes = [
@@ -11,6 +12,11 @@ export const routes: Routes = [
     path: '',
     component: DashboardComponent,
     title: 'Platform Status | Social Media'
+  },
+  {
+    path: 'feed',
+    component: FeedComponent,
+    title: 'News Feed | Social Media'
   },
   {
     path: 'architecture',

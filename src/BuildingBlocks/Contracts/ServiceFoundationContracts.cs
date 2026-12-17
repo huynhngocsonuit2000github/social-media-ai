@@ -113,3 +113,35 @@ public sealed record AuthResponse(
 public sealed record UpdateProfileRequest(
     string DisplayName,
     string? AvatarUrl = null);
+
+/// <summary>
+/// Request payload to create a new text post.
+/// </summary>
+public sealed record CreatePostRequest(
+    string Content);
+
+/// <summary>
+/// Request payload to update an existing text post.
+/// </summary>
+public sealed record UpdatePostRequest(
+    string Content);
+
+/// <summary>
+/// Post representation returned by the Social Service API.
+/// </summary>
+public sealed record PostResponse(
+    Guid Id,
+    Guid AuthorId,
+    string AuthorUsername,
+    string AuthorDisplayName,
+    string Content,
+    DateTimeOffset CreatedAtUtc,
+    DateTimeOffset UpdatedAtUtc,
+    bool IsEdited);
+
+/// <summary>
+/// Latest-first news feed response payload.
+/// </summary>
+public sealed record FeedResponse(
+    IReadOnlyList<PostResponse> Posts,
+    int TotalCount);

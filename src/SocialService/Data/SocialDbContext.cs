@@ -5,6 +5,7 @@ namespace SocialService.Data;
 public sealed class SocialDbContext(DbContextOptions<SocialDbContext> options) : DbContext(options)
 {
     public DbSet<SocialServiceState> ServiceStateRecords => Set<SocialServiceState>();
+    public DbSet<PostEntity> Posts => Set<PostEntity>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -19,6 +20,20 @@ public sealed class SocialDbContext(DbContextOptions<SocialDbContext> options) :
             entity.Property(x => x.InitializedAtUtc).IsRequired();
             entity.Property(x => x.LastVerifiedAtUtc).IsRequired();
         });
+
+        modelBuilder.Entity<PostEntity>(entity =>
+        {
+            entity.ToTable("posts", "social");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.AuthorId).IsRequired();
+            entity.Property(x => x.AuthorUsername).HasMaxLength(64).IsRequired();
+            entity.Property(x => x.AuthorDisplayName).HasMaxLength(120).IsRequired();
+            entity.Property(x => x.Content).HasMaxLength(2000).IsRequired();
+            entity.Property(x => x.CreatedAtUtc).IsRequired();
+            entity.Property(x => x.UpdatedAtUtc).IsRequired();
+            entity.HasIndex(x => x.CreatedAtUtc);
+            entity.HasIndex(x => x.AuthorId);
+        });
     }
 }
 
@@ -29,4 +44,15 @@ public sealed class SocialServiceState
     public string SchemaVersion { get; set; } = string.Empty;
     public DateTimeOffset InitializedAtUtc { get; set; }
     public DateTimeOffset LastVerifiedAtUtc { get; set; }
+}
+
+public sealed class PostEntity
+{
+    public Guid Id { get; set; }
+    public Guid AuthorId { get; set; }
+    public string AuthorUsername { get; set; } = string.Empty;
+    public string AuthorDisplayName { get; set; } = string.Empty;
+    public string Content { get; set; } = string.Empty;
+    public DateTimeOffset CreatedAtUtc { get; set; }
+    public DateTimeOffset UpdatedAtUtc { get; set; }
 }
