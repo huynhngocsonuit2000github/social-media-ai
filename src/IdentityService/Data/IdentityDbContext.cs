@@ -5,6 +5,7 @@ namespace IdentityService.Data;
 public sealed class IdentityDbContext(DbContextOptions<IdentityDbContext> options) : DbContext(options)
 {
     public DbSet<IdentityServiceState> ServiceStateRecords => Set<IdentityServiceState>();
+    public DbSet<UserAccount> Users => Set<UserAccount>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -19,6 +20,24 @@ public sealed class IdentityDbContext(DbContextOptions<IdentityDbContext> option
             entity.Property(x => x.InitializedAtUtc).IsRequired();
             entity.Property(x => x.LastVerifiedAtUtc).IsRequired();
         });
+
+        modelBuilder.Entity<UserAccount>(entity =>
+        {
+            entity.ToTable("users", "identity");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Username).HasMaxLength(64).IsRequired();
+            entity.Property(x => x.NormalizedUsername).HasMaxLength(64).IsRequired();
+            entity.Property(x => x.Email).HasMaxLength(256).IsRequired();
+            entity.Property(x => x.NormalizedEmail).HasMaxLength(256).IsRequired();
+            entity.Property(x => x.PasswordHash).HasMaxLength(512).IsRequired();
+            entity.Property(x => x.DisplayName).HasMaxLength(100).IsRequired();
+            entity.Property(x => x.AvatarUrl).HasMaxLength(500);
+            entity.Property(x => x.CreatedAtUtc).IsRequired();
+            entity.Property(x => x.UpdatedAtUtc).IsRequired();
+
+            entity.HasIndex(x => x.NormalizedUsername).IsUnique();
+            entity.HasIndex(x => x.NormalizedEmail).IsUnique();
+        });
     }
 }
 
@@ -29,4 +48,18 @@ public sealed class IdentityServiceState
     public string SchemaVersion { get; set; } = string.Empty;
     public DateTimeOffset InitializedAtUtc { get; set; }
     public DateTimeOffset LastVerifiedAtUtc { get; set; }
+}
+
+public sealed class UserAccount
+{
+    public Guid Id { get; set; }
+    public string Username { get; set; } = string.Empty;
+    public string NormalizedUsername { get; set; } = string.Empty;
+    public string Email { get; set; } = string.Empty;
+    public string NormalizedEmail { get; set; } = string.Empty;
+    public string PasswordHash { get; set; } = string.Empty;
+    public string DisplayName { get; set; } = string.Empty;
+    public string? AvatarUrl { get; set; }
+    public DateTimeOffset CreatedAtUtc { get; set; }
+    public DateTimeOffset UpdatedAtUtc { get; set; }
 }

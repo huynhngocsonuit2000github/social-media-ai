@@ -1,6 +1,11 @@
+using System.IdentityModel.Tokens.Jwt;
+using System.Security.Claims;
+using System.Text;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
+using Microsoft.IdentityModel.Tokens;
 using SocialMedia.Contracts;
 using SocialService.Data;
 using SocialService.Health;
@@ -29,6 +34,34 @@ builder.Services.AddDbContext<SocialDbContext>((serviceProvider, options) =>
 });
 
 builder.Services
+    .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+    .AddJwtBearer(options =>
+    {
+        options.MapInboundClaims = false;
+        var jwtSection = builder.Configuration.GetSection("Jwt");
+        var issuer = jwtSection["Issuer"];
+        var audience = jwtSection["Audience"];
+        var signingKey = jwtSection["SigningKey"];
+
+        options.TokenValidationParameters = new TokenValidationParameters
+        {
+            ValidateIssuer = !string.IsNullOrWhiteSpace(issuer),
+            ValidIssuer = issuer,
+            ValidateAudience = !string.IsNullOrWhiteSpace(audience),
+            ValidAudience = audience,
+            ValidateIssuerSigningKey = !string.IsNullOrWhiteSpace(signingKey),
+            IssuerSigningKey = !string.IsNullOrWhiteSpace(signingKey)
+                ? new SymmetricSecurityKey(Encoding.UTF8.GetBytes(signingKey))
+                : null,
+            ValidateLifetime = true,
+            ClockSkew = TimeSpan.FromMinutes(1),
+            NameClaimType = JwtRegisteredClaimNames.UniqueName
+        };
+    });
+
+builder.Services.AddAuthorization();
+
+builder.Services
     .AddHealthChecks()
     .AddCheck("self", () => HealthCheckResult.Healthy(), tags: ["live"])
     .AddCheck<SocialDatabaseHealthCheck>("database", tags: ["ready"]);
@@ -44,6 +77,9 @@ if (app.Environment.IsDevelopment())
 
 await InitializeDatabaseSafelyAsync(app);
 
+app.UseAuthentication();
+app.UseAuthorization();
+
 app.MapHealthChecks("/health");
 app.MapHealthChecks("/health/live", new HealthCheckOptions
 {
@@ -53,6 +89,22 @@ app.MapHealthChecks("/health/live", new HealthCheckOptions
 app.MapGet("/api/health", BuildHealthResponseAsync);
 app.MapGet("/api/social/health", BuildHealthResponseAsync);
 app.MapGet("/api/social/status", BuildStatusResponseAsync);
+app.MapGet("/api/social/me", (ClaimsPrincipal principal) =>
+{
+    var sub = principal.FindFirstValue(JwtRegisteredClaimNames.Sub)
+        ?? principal.FindFirstValue(ClaimTypes.NameIdentifier);
+    if (!Guid.TryParse(sub, out var userId))
+    {
+        return Results.Unauthorized();
+    }
+
+    var username = principal.FindFirstValue(JwtRegisteredClaimNames.UniqueName)
+        ?? principal.Identity?.Name
+        ?? string.Empty;
+    var displayName = principal.FindFirstValue("display_name") ?? username;
+
+    return Results.Ok(new UserIdentityDescriptor(userId, username, displayName));
+}).RequireAuthorization();
 
 app.Run();
 
