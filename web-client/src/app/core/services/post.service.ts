@@ -2,7 +2,16 @@ import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import { environment } from '../../../environments/environment';
-import { CreatePostRequest, FeedResponse, PostLikeResponse, PostResponse, UpdatePostRequest } from '../models/post.models';
+import {
+  CommentListResponse,
+  CommentResponse,
+  CreateCommentRequest,
+  CreatePostRequest,
+  FeedResponse,
+  PostLikeResponse,
+  PostResponse,
+  UpdatePostRequest
+} from '../models/post.models';
 
 @Injectable({ providedIn: 'root' })
 export class PostService {
@@ -27,6 +36,14 @@ export class PostService {
 
   deletePost(id: string): Observable<void> {
     return this.http.delete<void>(`${this.apiBaseUrl}/posts/${id}`);
+  }
+
+  getComments(postId: string): Observable<CommentListResponse> {
+    return this.http.get<CommentListResponse>(`${this.apiBaseUrl}/posts/${postId}/comments`);
+  }
+
+  createComment(postId: string, request: CreateCommentRequest): Observable<CommentResponse> {
+    return this.http.post<CommentResponse>(`${this.apiBaseUrl}/posts/${postId}/comments`, request);
   }
 
   likePost(id: string): Observable<PostLikeResponse> {

@@ -138,6 +138,7 @@ public sealed record PostResponse(
     DateTimeOffset CreatedAtUtc,
     DateTimeOffset UpdatedAtUtc,
     bool IsEdited,
+    int CommentCount = 0,
     int LikeCount = 0,
     bool IsLikedByCurrentUser = false);
 
@@ -155,3 +156,52 @@ public sealed record PostLikeResponse(
 public sealed record FeedResponse(
     IReadOnlyList<PostResponse> Posts,
     int TotalCount);
+
+/// <summary>
+/// Request payload to create a comment on a post.
+/// </summary>
+public sealed record CreateCommentRequest(
+    string Content);
+
+/// <summary>
+/// Comment representation returned by the Social Service API.
+/// </summary>
+public sealed record CommentResponse(
+    Guid Id,
+    Guid PostId,
+    Guid AuthorId,
+    string AuthorUsername,
+    string AuthorDisplayName,
+    string Content,
+    DateTimeOffset CreatedAtUtc);
+
+/// <summary>
+/// Ordered list of comments for a post.
+/// </summary>
+public sealed record CommentListResponse(
+    IReadOnlyList<CommentResponse> Comments,
+    int TotalCount);
+
+/// <summary>
+/// Persistent notification representation returned to the recipient user.
+/// </summary>
+public sealed record NotificationResponse(
+    Guid Id,
+    Guid RecipientUserId,
+    Guid ActorUserId,
+    string ActorUsername,
+    string ActorDisplayName,
+    Guid PostId,
+    Guid CommentId,
+    string Type,
+    string Message,
+    bool IsRead,
+    DateTimeOffset CreatedAtUtc);
+
+/// <summary>
+/// Notification list response for the authenticated user.
+/// </summary>
+public sealed record NotificationListResponse(
+    IReadOnlyList<NotificationResponse> Notifications,
+    int TotalCount,
+    int UnreadCount);

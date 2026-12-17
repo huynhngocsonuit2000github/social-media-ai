@@ -7,6 +7,7 @@ export interface PostResponse {
   createdAtUtc: string;
   updatedAtUtc: string;
   isEdited: boolean;
+  commentCount: number;
   likeCount: number;
   isLikedByCurrentUser: boolean;
 }
@@ -28,4 +29,43 @@ export interface CreatePostRequest {
 
 export interface UpdatePostRequest {
   content: string;
+}
+
+export interface CommentResponse {
+  id: string;
+  postId: string;
+  authorId: string;
+  authorUsername: string;
+  authorDisplayName: string;
+  content: string;
+  createdAtUtc: string;
+}
+
+export interface CommentListResponse {
+  comments: CommentResponse[];
+  totalCount: number;
+}
+
+export interface CreateCommentRequest {
+  content: string;
+}
+
+export interface NotificationResponse {
+  id: string;
+  recipientUserId: string;
+  actorUserId: string;
+  actorUsername: string;
+  actorDisplayName: string;
+  postId: string;
+  commentId: string;
+  type: string;
+  message: string;
+  isRead: boolean;
+  createdAtUtc: string;
+}
+
+export interface NotificationListResponse {
+  notifications: NotificationResponse[];
+  totalCount: number;
+  unreadCount: number;
 }
