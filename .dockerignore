@@ -1,0 +1,14 @@
+**/.git
+**/.vs
+**/.vscode
+**/.idea
+**/bin
+**/obj
+**/out
+**/TestResults
+**/node_modules
+web-client/dist
+web-client/.angular
+.env
+.env.*
+!.env.example

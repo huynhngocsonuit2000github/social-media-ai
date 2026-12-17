@@ -1,0 +1,130 @@
+<section class="dashboard">
+  <header class="hero-card">
+    <div>
+      <p class="eyebrow">TASK-001 Foundation</p>
+      <h1>Microservices Platform Shell</h1>
+      <p class="subtitle">
+        Live connectivity view across the Angular web client, YARP API Gateway, Identity Service, Social Service, and dedicated PostgreSQL databases.
+      </p>
+    </div>
+    <div class="hero-actions">
+      <button type="button" class="refresh-btn" (click)="refreshStatus()" [disabled]="loading()">
+        {{ loading() ? 'Checking...' : 'Refresh Status' }}
+      </button>
+      @if (lastCheckedUtc(); as checkedAt) {
+        <span class="timestamp">Last checked: {{ checkedAt }}</span>
+      }
+    </div>
+  </header>
+
+  @if (snapshot(); as data) {
+    @if (data.errorMessage) {
+      <div class="alert-banner" role="alert">
+        <strong>Gateway / Service Connectivity Warning:</strong> {{ data.errorMessage }}
+      </div>
+    }
+
+    <div class="cards-grid">
+      <article class="service-card">
+        <div class="card-header">
+          <h2>API Gateway (YARP)</h2>
+          <span class="badge" [class]="'badge badge-' + statusTone(gatewayStatusBadge())">
+            {{ gatewayStatusBadge() }}
+          </span>
+        </div>
+        @if (data.gateway; as gw) {
+          <dl class="meta-list">
+            <div><dt>Service</dt><dd>{{ gw.service }}</dd></div>
+            <div><dt>Version</dt><dd>{{ gw.version }}</dd></div>
+            <div><dt>Environment</dt><dd>{{ gw.environment }}</dd></div>
+            <div><dt>Downstream Clusters</dt><dd>{{ gw.downstreamServices.length }}</dd></div>
+          </dl>
+        } @else {
+          <p class="empty-note">Gateway status endpoint did not respond.</p>
+        }
+      </article>
+
+      <article class="service-card">
+        <div class="card-header">
+          <h2>Identity Service</h2>
+          <span class="badge" [class]="'badge badge-' + statusTone(data.identity?.status)">
+            {{ data.identity?.status ?? 'Unreachable' }}
+          </span>
+        </div>
+        @if (data.identity; as identity) {
+          <dl class="meta-list">
+            <div><dt>Route</dt><dd>/api/identity/status</dd></div>
+            <div><dt>Database</dt><dd>{{ identity.database.databaseName ?? 'identity_db' }} ({{ identity.database.connected ? 'Connected' : 'Disconnected' }})</dd></div>
+            <div><dt>Provider</dt><dd>{{ identity.database.provider }}</dd></div>
+            <div><dt>Foundation Records</dt><dd>{{ identity.foundationRecordCount }}</dd></div>
+            <div><dt>Auth Config</dt><dd>{{ identity.authConfigurationReady ? 'Configured' : 'Pending Secret Key' }}</dd></div>
+          </dl>
+        } @else {
+          <p class="empty-note">Identity Service could not be reached through YARP.</p>
+        }
+      </article>
+
+      <article class="service-card">
+        <div class="card-header">
+          <h2>Social Service</h2>
+          <span class="badge" [class]="'badge badge-' + statusTone(data.social?.status)">
+            {{ data.social?.status ?? 'Unreachable' }}
+          </span>
+        </div>
+        @if (data.social; as social) {
+          <dl class="meta-list">
+            <div><dt>Route</dt><dd>/api/social/status</dd></div>
+            <div><dt>Database</dt><dd>{{ social.database.databaseName ?? 'social_db' }} ({{ social.database.connected ? 'Connected' : 'Disconnected' }})</dd></div>
+            <div><dt>Provider</dt><dd>{{ social.database.provider }}</dd></div>
+            <div><dt>Foundation Records</dt><dd>{{ social.foundationRecordCount }}</dd></div>
+            <div><dt>JWT Metadata</dt><dd>{{ social.authConfigurationReady ? 'Ready' : 'Not Configured' }}</dd></div>
+          </dl>
+        } @else {
+          <p class="empty-note">Social Service could not be reached through YARP.</p>
+        }
+      </article>
+    </div>
+
+    @if (data.gateway; as gw) {
+      @if (gw.downstreamServices.length > 0) {
+        <section class="panel">
+          <h2>Gateway Upstream Cluster Probes</h2>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Service</th>
+                  <th>Cluster ID</th>
+                  <th>Route Prefix</th>
+                  <th>Base Address</th>
+                  <th>Status</th>
+                  <th>Database</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (item of gw.downstreamServices; track item.clusterId) {
+                  <tr>
+                    <td>{{ item.name }}</td>
+                    <td><code>{{ item.clusterId }}</code></td>
+                    <td><code>{{ item.routePrefix }}</code></td>
+                    <td><code>{{ item.baseAddress }}</code></td>
+                    <td>
+                      <span class="badge" [class]="'badge badge-' + statusTone(item.status)">
+                        {{ item.status }}
+                      </span>
+                    </td>
+                    <td>{{ item.database?.connected ? 'Connected' : 'Disconnected' }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        </section>
+      }
+    }
+  } @else if (loading()) {
+    <section class="panel">
+      <p>Probing gateway and microservices...</p>
+    </section>
+  }
+</section>

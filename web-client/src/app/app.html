@@ -1,0 +1,17 @@
+<div class="app-shell">
+  <nav class="top-nav" aria-label="Primary navigation">
+    <a class="brand" routerLink="/">{{ appTitle }}</a>
+    <div class="nav-links">
+      <a routerLink="/" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }">
+        Platform Status
+      </a>
+      <a routerLink="/architecture" routerLinkActive="active">
+        Architecture
+      </a>
+    </div>
+  </nav>
+
+  <main class="main-content">
+    <router-outlet />
+  </main>
+</div>
