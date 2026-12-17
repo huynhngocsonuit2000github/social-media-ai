@@ -1,10 +1,16 @@
+using System.IdentityModel.Tokens.Jwt;
+using System.Security.Claims;
+using System.Text;
 using IdentityService.Data;
 using IdentityService.Health;
 using IdentityService.Options;
+using IdentityService.Services;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Options;
+using Microsoft.IdentityModel.Tokens;
 using SocialMedia.Contracts;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -13,6 +19,36 @@ const string serviceName = "identity-service";
 const string serviceVersion = "1.0.0-foundation";
 
 builder.Services.Configure<JwtOptions>(builder.Configuration.GetSection(JwtOptions.SectionName));
+builder.Services.AddSingleton<PasswordHashingService>();
+builder.Services.AddSingleton<JwtTokenService>();
+
+builder.Services
+    .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+    .AddJwtBearer(options =>
+    {
+        options.MapInboundClaims = false;
+        var jwtSection = builder.Configuration.GetSection(JwtOptions.SectionName);
+        var issuer = jwtSection["Issuer"];
+        var audience = jwtSection["Audience"];
+        var signingKey = jwtSection["SigningKey"];
+
+        options.TokenValidationParameters = new TokenValidationParameters
+        {
+            ValidateIssuer = !string.IsNullOrWhiteSpace(issuer),
+            ValidIssuer = issuer,
+            ValidateAudience = !string.IsNullOrWhiteSpace(audience),
+            ValidAudience = audience,
+            ValidateIssuerSigningKey = !string.IsNullOrWhiteSpace(signingKey),
+            IssuerSigningKey = !string.IsNullOrWhiteSpace(signingKey)
+                ? new SymmetricSecurityKey(Encoding.UTF8.GetBytes(signingKey))
+                : null,
+            ValidateLifetime = true,
+            ClockSkew = TimeSpan.FromMinutes(1),
+            NameClaimType = JwtRegisteredClaimNames.UniqueName
+        };
+    });
+
+builder.Services.AddAuthorization();
 
 builder.Services.AddDbContext<IdentityDbContext>((serviceProvider, options) =>
 {
@@ -48,6 +84,9 @@ if (app.Environment.IsDevelopment())
 
 await InitializeDatabaseSafelyAsync(app);
 
+app.UseAuthentication();
+app.UseAuthorization();
+
 app.MapHealthChecks("/health");
 app.MapHealthChecks("/health/live", new HealthCheckOptions
 {
@@ -57,6 +96,15 @@ app.MapHealthChecks("/health/live", new HealthCheckOptions
 app.MapGet("/api/health", BuildHealthResponseAsync);
 app.MapGet("/api/identity/health", BuildHealthResponseAsync);
 app.MapGet("/api/identity/status", BuildStatusResponseAsync);
+
+app.MapPost("/api/auth/register", RegisterAsync);
+app.MapPost("/api/auth/login", LoginAsync);
+app.MapPost("/api/auth/logout", Logout).RequireAuthorization();
+app.MapGet("/api/auth/me", GetCurrentUserAsync).RequireAuthorization();
+app.MapGet("/api/users/me", GetCurrentUserAsync).RequireAuthorization();
+app.MapGet("/api/users/{id:guid}", GetUserByIdAsync);
+app.MapPut("/api/users/me", UpdateCurrentUserAsync).RequireAuthorization();
+app.MapPut("/api/users/{id:guid}", UpdateUserByIdAsync).RequireAuthorization();
 
 app.Run();
 
@@ -169,6 +217,234 @@ static async Task<DatabaseHealthInfo> CheckDatabaseAsync(
             Message: ex.Message);
     }
 }
+
+static async Task<IResult> RegisterAsync(
+    RegisterRequest request,
+    IdentityDbContext dbContext,
+    PasswordHashingService passwordHashing,
+    JwtTokenService jwtTokenService,
+    CancellationToken cancellationToken)
+{
+    var username = request.Username?.Trim() ?? string.Empty;
+    var email = request.Email?.Trim() ?? string.Empty;
+    var password = request.Password ?? string.Empty;
+
+    if (string.IsNullOrWhiteSpace(username) || username.Length < 3 || username.Length > 64)
+    {
+        return Results.BadRequest(new ApiErrorResponse(
+            "invalid_username",
+            "Username must be between 3 and 64 characters.",
+            DateTimeOffset.UtcNow));
+    }
+
+    if (string.IsNullOrWhiteSpace(email) || !email.Contains('@') || email.Length > 256)
+    {
+        return Results.BadRequest(new ApiErrorResponse(
+            "invalid_email",
+            "A valid email address is required.",
+            DateTimeOffset.UtcNow));
+    }
+
+    if (password.Length < 6)
+    {
+        return Results.BadRequest(new ApiErrorResponse(
+            "invalid_password",
+            "Password must be at least 6 characters.",
+            DateTimeOffset.UtcNow));
+    }
+
+    var normalizedUsername = username.ToUpperInvariant();
+    var normalizedEmail = email.ToUpperInvariant();
+
+    var exists = await dbContext.Users.AnyAsync(
+        u => u.NormalizedUsername == normalizedUsername || u.NormalizedEmail == normalizedEmail,
+        cancellationToken);
+
+    if (exists)
+    {
+        return Results.Conflict(new ApiErrorResponse(
+            "duplicate_account",
+            "An account with that username or email already exists.",
+            DateTimeOffset.UtcNow));
+    }
+
+    var now = DateTimeOffset.UtcNow;
+    var displayName = string.IsNullOrWhiteSpace(request.DisplayName)
+        ? username
+        : request.DisplayName.Trim();
+
+    var user = new UserAccount
+    {
+        Id = Guid.NewGuid(),
+        Username = username,
+        NormalizedUsername = normalizedUsername,
+        Email = email,
+        NormalizedEmail = normalizedEmail,
+        PasswordHash = passwordHashing.HashPassword(password),
+        DisplayName = displayName.Length > 100 ? displayName[..100] : displayName,
+        AvatarUrl = string.IsNullOrWhiteSpace(request.AvatarUrl) ? null : request.AvatarUrl.Trim(),
+        CreatedAtUtc = now,
+        UpdatedAtUtc = now
+    };
+
+    dbContext.Users.Add(user);
+    await dbContext.SaveChangesAsync(cancellationToken);
+
+    var (token, expiresAt) = jwtTokenService.CreateToken(user);
+    return Results.Created($"/api/users/{user.Id}", new AuthResponse(token, expiresAt, ToProfileResponse(user)));
+}
+
+static async Task<IResult> LoginAsync(
+    LoginRequest request,
+    IdentityDbContext dbContext,
+    PasswordHashingService passwordHashing,
+    JwtTokenService jwtTokenService,
+    CancellationToken cancellationToken)
+{
+    var identifier = request.Identifier?.Trim() ?? string.Empty;
+    var password = request.Password ?? string.Empty;
+
+    if (string.IsNullOrWhiteSpace(identifier) || string.IsNullOrWhiteSpace(password))
+    {
+        return Results.Json(
+            new ApiErrorResponse("invalid_credentials", "Invalid username/email or password.", DateTimeOffset.UtcNow),
+            statusCode: StatusCodes.Status401Unauthorized);
+    }
+
+    var normalized = identifier.ToUpperInvariant();
+    var user = await dbContext.Users.FirstOrDefaultAsync(
+        u => u.NormalizedUsername == normalized || u.NormalizedEmail == normalized,
+        cancellationToken);
+
+    if (user is null || !passwordHashing.VerifyPassword(password, user.PasswordHash))
+    {
+        return Results.Json(
+            new ApiErrorResponse("invalid_credentials", "Invalid username/email or password.", DateTimeOffset.UtcNow),
+            statusCode: StatusCodes.Status401Unauthorized);
+    }
+
+    var (token, expiresAt) = jwtTokenService.CreateToken(user);
+    return Results.Ok(new AuthResponse(token, expiresAt, ToProfileResponse(user)));
+}
+
+static IResult Logout()
+{
+    return Results.Ok(new { message = "Logged out" });
+}
+
+static async Task<IResult> GetCurrentUserAsync(
+    ClaimsPrincipal principal,
+    IdentityDbContext dbContext,
+    CancellationToken cancellationToken)
+{
+    if (!TryGetUserId(principal, out var userId))
+    {
+        return Results.Unauthorized();
+    }
+
+    var user = await dbContext.Users.FirstOrDefaultAsync(u => u.Id == userId, cancellationToken);
+    return user is null ? Results.NotFound() : Results.Ok(ToProfileResponse(user));
+}
+
+static async Task<IResult> GetUserByIdAsync(
+    Guid id,
+    IdentityDbContext dbContext,
+    CancellationToken cancellationToken)
+{
+    var user = await dbContext.Users.FirstOrDefaultAsync(u => u.Id == id, cancellationToken);
+    return user is null ? Results.NotFound() : Results.Ok(ToProfileResponse(user));
+}
+
+static async Task<IResult> UpdateCurrentUserAsync(
+    UpdateProfileRequest request,
+    ClaimsPrincipal principal,
+    IdentityDbContext dbContext,
+    CancellationToken cancellationToken)
+{
+    if (!TryGetUserId(principal, out var userId))
+    {
+        return Results.Unauthorized();
+    }
+
+    return await UpdateUserProfileInternalAsync(userId, request, dbContext, cancellationToken);
+}
+
+static async Task<IResult> UpdateUserByIdAsync(
+    Guid id,
+    UpdateProfileRequest request,
+    ClaimsPrincipal principal,
+    IdentityDbContext dbContext,
+    CancellationToken cancellationToken)
+{
+    if (!TryGetUserId(principal, out var authenticatedUserId))
+    {
+        return Results.Unauthorized();
+    }
+
+    if (authenticatedUserId != id)
+    {
+        return Results.Json(
+            new ApiErrorResponse("forbidden", "You cannot edit another user's profile.", DateTimeOffset.UtcNow),
+            statusCode: StatusCodes.Status403Forbidden);
+    }
+
+    return await UpdateUserProfileInternalAsync(id, request, dbContext, cancellationToken);
+}
+
+static async Task<IResult> UpdateUserProfileInternalAsync(
+    Guid userId,
+    UpdateProfileRequest request,
+    IdentityDbContext dbContext,
+    CancellationToken cancellationToken)
+{
+    var displayName = request.DisplayName?.Trim() ?? string.Empty;
+    if (string.IsNullOrWhiteSpace(displayName) || displayName.Length > 100)
+    {
+        return Results.BadRequest(new ApiErrorResponse(
+            "invalid_display_name",
+            "Display name must be between 1 and 100 characters.",
+            DateTimeOffset.UtcNow));
+    }
+
+    var avatarUrl = string.IsNullOrWhiteSpace(request.AvatarUrl) ? null : request.AvatarUrl.Trim();
+    if (avatarUrl is not null && avatarUrl.Length > 500)
+    {
+        return Results.BadRequest(new ApiErrorResponse(
+            "invalid_avatar_url",
+            "Avatar URL must be 500 characters or fewer.",
+            DateTimeOffset.UtcNow));
+    }
+
+    var user = await dbContext.Users.FirstOrDefaultAsync(u => u.Id == userId, cancellationToken);
+    if (user is null)
+    {
+        return Results.NotFound();
+    }
+
+    user.DisplayName = displayName;
+    user.AvatarUrl = avatarUrl;
+    user.UpdatedAtUtc = DateTimeOffset.UtcNow;
+    await dbContext.SaveChangesAsync(cancellationToken);
+
+    return Results.Ok(ToProfileResponse(user));
+}
+
+static bool TryGetUserId(ClaimsPrincipal principal, out Guid userId)
+{
+    var sub = principal.FindFirstValue(JwtRegisteredClaimNames.Sub)
+        ?? principal.FindFirstValue(ClaimTypes.NameIdentifier);
+    return Guid.TryParse(sub, out userId);
+}
+
+static UserProfileResponse ToProfileResponse(UserAccount user) =>
+    new(
+        user.Id,
+        user.Username,
+        user.Email,
+        user.DisplayName,
+        user.AvatarUrl,
+        user.CreatedAtUtc,
+        user.UpdatedAtUtc);
 
 namespace IdentityService
 {

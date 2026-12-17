@@ -8,6 +8,21 @@
       <a routerLink="/architecture" routerLinkActive="active">
         Architecture
       </a>
+      @if (authService.isAuthenticated()) {
+        <a routerLink="/profile" routerLinkActive="active">
+          Profile
+        </a>
+        <a href="javascript:void(0)" (click)="logout()">
+          Log Out
+        </a>
+      } @else {
+        <a routerLink="/login" routerLinkActive="active">
+          Sign In
+        </a>
+        <a routerLink="/register" routerLinkActive="active">
+          Register
+        </a>
+      }
     </div>
   </nav>
 

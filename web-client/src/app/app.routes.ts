@@ -1,6 +1,10 @@
 import { Routes } from '@angular/router';
+import { authGuard } from './core/guards/auth.guard';
 import { ArchitectureComponent } from './features/architecture/architecture.component';
+import { LoginComponent } from './features/auth/login.component';
+import { RegisterComponent } from './features/auth/register.component';
 import { DashboardComponent } from './features/dashboard/dashboard.component';
+import { ProfileComponent } from './features/profile/profile.component';
 
 export const routes: Routes = [
   {
@@ -12,6 +16,22 @@ export const routes: Routes = [
     path: 'architecture',
     component: ArchitectureComponent,
     title: 'Architecture | Social Media'
+  },
+  {
+    path: 'login',
+    component: LoginComponent,
+    title: 'Sign In | Social Media'
+  },
+  {
+    path: 'register',
+    component: RegisterComponent,
+    title: 'Create Account | Social Media'
+  },
+  {
+    path: 'profile',
+    component: ProfileComponent,
+    canActivate: [authGuard],
+    title: 'Profile | Social Media'
   },
   {
     path: '**',

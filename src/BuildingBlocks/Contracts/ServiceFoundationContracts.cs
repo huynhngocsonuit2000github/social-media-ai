@@ -69,3 +69,47 @@ public sealed record ApiErrorResponse(
     string Code,
     string Message,
     DateTimeOffset TimestampUtc);
+
+/// <summary>
+/// Request payload to register a new user account.
+/// </summary>
+public sealed record RegisterRequest(
+    string Username,
+    string Email,
+    string Password,
+    string? DisplayName = null,
+    string? AvatarUrl = null);
+
+/// <summary>
+/// Request payload to authenticate an existing user by username or email.
+/// </summary>
+public sealed record LoginRequest(
+    string Identifier,
+    string Password);
+
+/// <summary>
+/// Authenticated user profile representation.
+/// </summary>
+public sealed record UserProfileResponse(
+    Guid Id,
+    string Username,
+    string Email,
+    string DisplayName,
+    string? AvatarUrl,
+    DateTimeOffset CreatedAtUtc,
+    DateTimeOffset UpdatedAtUtc);
+
+/// <summary>
+/// Response payload returned after successful registration or login.
+/// </summary>
+public sealed record AuthResponse(
+    string AccessToken,
+    DateTimeOffset ExpiresAtUtc,
+    UserProfileResponse User);
+
+/// <summary>
+/// Request payload to update the authenticated user's profile.
+/// </summary>
+public sealed record UpdateProfileRequest(
+    string DisplayName,
+    string? AvatarUrl = null);
