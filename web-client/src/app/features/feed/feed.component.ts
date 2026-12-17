@@ -2,7 +2,7 @@ import { CommonModule } from '@angular/common';
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import { PostResponse } from '../../core/models/post.models';
+import { CommentResponse, PostResponse } from '../../core/models/post.models';
 import { AuthService } from '../../core/services/auth.service';
 import { PostService } from '../../core/services/post.service';
 
@@ -102,8 +102,11 @@ import { PostService } from '../../core/services/post.service';
               <p class="post-content">{{ post.content }}</p>
             }
 
-            @if (isOwner(post) && editingPostId() !== post.id) {
-              <footer class="post-actions">
+            <footer class="post-actions">
+              <button type="button" class="btn-link" (click)="toggleComments(post.id)">
+                {{ isCommentsExpanded(post.id) ? 'Hide comments' : 'Comments' }} ({{ post.commentCount }})
+              </button>
+              @if (isOwner(post) && editingPostId() !== post.id) {
                 <button type="button" class="btn-link" (click)="startEdit(post)">Edit</button>
                 <button
                   type="button"
@@ -113,7 +116,53 @@ import { PostService } from '../../core/services/post.service';
                 >
                   {{ deletingPostId() === post.id ? 'Deleting...' : 'Delete' }}
                 </button>
-              </footer>
+              }
+            </footer>
+
+            @if (isCommentsExpanded(post.id)) {
+              <section class="comments-section" aria-label="Comments">
+                @if (loadingCommentsPostId() === post.id) {
+                  <p class="comments-empty">Loading comments...</p>
+                } @else if ((commentsByPostId()[post.id] ?? []).length === 0) {
+                  <p class="comments-empty">No comments yet.</p>
+                } @else {
+                  <ul class="comment-list">
+                    @for (comment of commentsByPostId()[post.id] ?? []; track comment.id) {
+                      <li class="comment-item">
+                        <div class="comment-meta">
+                          <strong>{{ comment.authorDisplayName }}</strong>
+                          <span class="username">@{{ comment.authorUsername }}</span>
+                          <time class="timestamp" [attr.datetime]="comment.createdAtUtc">
+                            {{ comment.createdAtUtc | date: 'short' }}
+                          </time>
+                        </div>
+                        <p class="comment-content">{{ comment.content }}</p>
+                      </li>
+                    }
+                  </ul>
+                }
+
+                @if (authService.isAuthenticated()) {
+                  <form class="comment-form" (ngSubmit)="submitComment(post.id)">
+                    <input
+                      type="text"
+                      maxlength="1000"
+                      [ngModel]="commentDrafts()[post.id] ?? ''"
+                      (ngModelChange)="updateCommentDraft(post.id, $event)"
+                      [ngModelOptions]="{ standalone: true }"
+                      placeholder="Write a comment..."
+                      [disabled]="submittingCommentPostId() === post.id"
+                    />
+                    <button
+                      type="submit"
+                      class="btn-secondary"
+                      [disabled]="submittingCommentPostId() === post.id || !(commentDrafts()[post.id] ?? '').trim()"
+                    >
+                      {{ submittingCommentPostId() === post.id ? 'Sending...' : 'Comment' }}
+                    </button>
+                  </form>
+                }
+              </section>
             }
           </article>
         }
@@ -146,6 +195,54 @@ import { PostService } from '../../core/services/post.service';
       border: 1px solid #e2e8f0;
       border-radius: 10px;
       padding: 1rem;
+    }
+    .comments-section {
+      margin-top: 0.75rem;
+      padding-top: 0.75rem;
+      border-top: 1px solid #e2e8f0;
+      display: flex;
+      flex-direction: column;
+      gap: 0.6rem;
+    }
+    .comment-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+    }
+    .comment-item {
+      background: #f8fafc;
+      border-radius: 8px;
+      padding: 0.5rem 0.75rem;
+    }
+    .comment-meta {
+      display: flex;
+      align-items: center;
+      gap: 0.4rem;
+      font-size: 0.85rem;
+    }
+    .comment-content {
+      margin: 0.25rem 0 0;
+      font-size: 0.92rem;
+      white-space: pre-wrap;
+    }
+    .comments-empty {
+      margin: 0;
+      color: #64748b;
+      font-size: 0.9rem;
+    }
+    .comment-form {
+      display: flex;
+      gap: 0.5rem;
+    }
+    .comment-form input {
+      flex: 1;
+      padding: 0.45rem 0.65rem;
+      border: 1px solid #cbd5e1;
+      border-radius: 6px;
+      font: inherit;
     }
     .composer-card textarea, .edit-box textarea {
       width: 100%;
@@ -360,5 +457,71 @@ export class FeedComponent implements OnInit {
   isOwner(post: PostResponse): boolean {
     const currentUser = this.authService.currentUser();
     return currentUser !== null && currentUser.id === post.authorId;
+  }
+
+  readonly expandedPostIds = signal<Record<string, boolean>>({});
+  readonly commentsByPostId = signal<Record<string, CommentResponse[]>>({});
+  readonly loadingCommentsPostId = signal<string | null>(null);
+  readonly submittingCommentPostId = signal<string | null>(null);
+  readonly commentDrafts = signal<Record<string, string>>({});
+
+  isCommentsExpanded(postId: string): boolean {
+    return !!this.expandedPostIds()[postId];
+  }
+
+  toggleComments(postId: string): void {
+    const nextExpanded = !this.isCommentsExpanded(postId);
+    this.expandedPostIds.update((current) => ({ ...current, [postId]: nextExpanded }));
+    if (nextExpanded && !this.commentsByPostId()[postId]) {
+      this.loadComments(postId);
+    }
+  }
+
+  loadComments(postId: string): void {
+    this.loadingCommentsPostId.set(postId);
+    this.postService.getComments(postId).subscribe({
+      next: (response) => {
+        this.commentsByPostId.update((current) => ({ ...current, [postId]: response.comments }));
+        this.loadingCommentsPostId.set(null);
+      },
+      error: (err) => {
+        this.loadingCommentsPostId.set(null);
+        this.errorMessage.set(err?.error?.message ?? 'Failed to load comments.');
+      }
+    });
+  }
+
+  updateCommentDraft(postId: string, value: string): void {
+    this.commentDrafts.update((current) => ({ ...current, [postId]: value }));
+  }
+
+  submitComment(postId: string): void {
+    const trimmed = (this.commentDrafts()[postId] ?? '').trim();
+    if (!trimmed) {
+      return;
+    }
+
+    this.submittingCommentPostId.set(postId);
+    this.errorMessage.set(null);
+
+    this.postService.createComment(postId, { content: trimmed }).subscribe({
+      next: (created) => {
+        this.commentsByPostId.update((current) => ({
+          ...current,
+          [postId]: [...(current[postId] ?? []), created]
+        }));
+        this.posts.update((current) =>
+          current.map((post) =>
+            post.id === postId ? { ...post, commentCount: post.commentCount + 1 } : post
+          )
+        );
+        this.commentDrafts.update((current) => ({ ...current, [postId]: '' }));
+        this.submittingCommentPostId.set(null);
+      },
+      error: (err) => {
+        this.submittingCommentPostId.set(null);
+        this.errorMessage.set(err?.error?.message ?? 'Failed to post comment.');
+      }
+    });
   }
 }

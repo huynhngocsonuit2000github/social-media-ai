@@ -6,6 +6,8 @@ public sealed class SocialDbContext(DbContextOptions<SocialDbContext> options) :
 {
     public DbSet<SocialServiceState> ServiceStateRecords => Set<SocialServiceState>();
     public DbSet<PostEntity> Posts => Set<PostEntity>();
+    public DbSet<CommentEntity> Comments => Set<CommentEntity>();
+    public DbSet<NotificationEntity> Notifications => Set<NotificationEntity>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -34,6 +36,48 @@ public sealed class SocialDbContext(DbContextOptions<SocialDbContext> options) :
             entity.HasIndex(x => x.CreatedAtUtc);
             entity.HasIndex(x => x.AuthorId);
         });
+
+        modelBuilder.Entity<CommentEntity>(entity =>
+        {
+            entity.ToTable("comments", "social");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.PostId).IsRequired();
+            entity.Property(x => x.AuthorId).IsRequired();
+            entity.Property(x => x.AuthorUsername).HasMaxLength(64).IsRequired();
+            entity.Property(x => x.AuthorDisplayName).HasMaxLength(120).IsRequired();
+            entity.Property(x => x.Content).HasMaxLength(1000).IsRequired();
+            entity.Property(x => x.CreatedAtUtc).IsRequired();
+            entity.HasIndex(x => x.PostId);
+            entity.HasIndex(x => x.CreatedAtUtc);
+            entity.HasIndex(x => x.AuthorId);
+            entity.HasOne<PostEntity>()
+                .WithMany()
+                .HasForeignKey(x => x.PostId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<NotificationEntity>(entity =>
+        {
+            entity.ToTable("notifications", "social");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.RecipientUserId).IsRequired();
+            entity.Property(x => x.ActorUserId).IsRequired();
+            entity.Property(x => x.ActorUsername).HasMaxLength(64).IsRequired();
+            entity.Property(x => x.ActorDisplayName).HasMaxLength(120).IsRequired();
+            entity.Property(x => x.PostId).IsRequired();
+            entity.Property(x => x.CommentId).IsRequired();
+            entity.Property(x => x.Type).HasMaxLength(32).IsRequired();
+            entity.Property(x => x.Message).HasMaxLength(500).IsRequired();
+            entity.Property(x => x.IsRead).IsRequired();
+            entity.Property(x => x.CreatedAtUtc).IsRequired();
+            entity.HasIndex(x => x.RecipientUserId);
+            entity.HasIndex(x => x.PostId);
+            entity.HasIndex(x => x.CreatedAtUtc);
+            entity.HasOne<PostEntity>()
+                .WithMany()
+                .HasForeignKey(x => x.PostId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
     }
 }
 
@@ -55,4 +99,30 @@ public sealed class PostEntity
     public string Content { get; set; } = string.Empty;
     public DateTimeOffset CreatedAtUtc { get; set; }
     public DateTimeOffset UpdatedAtUtc { get; set; }
+}
+
+public sealed class CommentEntity
+{
+    public Guid Id { get; set; }
+    public Guid PostId { get; set; }
+    public Guid AuthorId { get; set; }
+    public string AuthorUsername { get; set; } = string.Empty;
+    public string AuthorDisplayName { get; set; } = string.Empty;
+    public string Content { get; set; } = string.Empty;
+    public DateTimeOffset CreatedAtUtc { get; set; }
+}
+
+public sealed class NotificationEntity
+{
+    public Guid Id { get; set; }
+    public Guid RecipientUserId { get; set; }
+    public Guid ActorUserId { get; set; }
+    public string ActorUsername { get; set; } = string.Empty;
+    public string ActorDisplayName { get; set; } = string.Empty;
+    public Guid PostId { get; set; }
+    public Guid CommentId { get; set; }
+    public string Type { get; set; } = string.Empty;
+    public string Message { get; set; } = string.Empty;
+    public bool IsRead { get; set; }
+    public DateTimeOffset CreatedAtUtc { get; set; }
 }

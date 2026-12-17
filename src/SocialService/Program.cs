@@ -109,7 +109,19 @@ app.MapGet("/api/posts", async (SocialDbContext dbContext, int? limit, int? offs
         .Take(normalizedLimit)
         .ToListAsync(ct);
 
-    var posts = postEntities.Select(ToPostResponse).ToList();
+    var postIds = postEntities.Select(p => p.Id).ToList();
+    var commentCounts = postIds.Count == 0
+        ? new Dictionary<Guid, int>()
+        : await dbContext.Comments
+            .AsNoTracking()
+            .Where(c => postIds.Contains(c.PostId))
+            .GroupBy(c => c.PostId)
+            .Select(g => new { PostId = g.Key, Count = g.Count() })
+            .ToDictionaryAsync(x => x.PostId, x => x.Count, ct);
+
+    var posts = postEntities
+        .Select(p => ToPostResponse(p, commentCounts.GetValueOrDefault(p.Id, 0)))
+        .ToList();
 
     return Results.Ok(new FeedResponse(posts, totalCount));
 });
@@ -125,7 +137,8 @@ app.MapGet("/api/posts/{id:guid}", async (Guid id, SocialDbContext dbContext, Ca
         return Results.NotFound(new ApiErrorResponse("post_not_found", "Post was not found.", DateTimeOffset.UtcNow));
     }
 
-    return Results.Ok(ToPostResponse(post));
+    var commentCount = await dbContext.Comments.CountAsync(c => c.PostId == id, ct);
+    return Results.Ok(ToPostResponse(post, commentCount));
 });
 
 app.MapPost("/api/posts", async (CreatePostRequest request, ClaimsPrincipal principal, SocialDbContext dbContext, CancellationToken ct) =>
@@ -191,7 +204,8 @@ app.MapPut("/api/posts/{id:guid}", async (Guid id, UpdatePostRequest request, Cl
     post.UpdatedAtUtc = DateTimeOffset.UtcNow;
     await dbContext.SaveChangesAsync(ct);
 
-    return Results.Ok(ToPostResponse(post));
+    var commentCount = await dbContext.Comments.CountAsync(c => c.PostId == id, ct);
+    return Results.Ok(ToPostResponse(post, commentCount));
 }).RequireAuthorization();
 
 app.MapDelete("/api/posts/{id:guid}", async (Guid id, ClaimsPrincipal principal, SocialDbContext dbContext, CancellationToken ct) =>
@@ -215,10 +229,153 @@ app.MapDelete("/api/posts/{id:guid}", async (Guid id, ClaimsPrincipal principal,
             statusCode: StatusCodes.Status403Forbidden);
     }
 
+    var relatedComments = await dbContext.Comments.Where(c => c.PostId == id).ToListAsync(ct);
+    if (relatedComments.Count > 0)
+    {
+        dbContext.Comments.RemoveRange(relatedComments);
+    }
+
+    var relatedNotifications = await dbContext.Notifications.Where(n => n.PostId == id).ToListAsync(ct);
+    if (relatedNotifications.Count > 0)
+    {
+        dbContext.Notifications.RemoveRange(relatedNotifications);
+    }
+
     dbContext.Posts.Remove(post);
     await dbContext.SaveChangesAsync(ct);
 
     return Results.NoContent();
+}).RequireAuthorization();
+
+app.MapGet("/api/posts/{id:guid}/comments", async (Guid id, SocialDbContext dbContext, CancellationToken ct) =>
+{
+    var postExists = await dbContext.Posts.AsNoTracking().AnyAsync(p => p.Id == id, ct);
+    if (!postExists)
+    {
+        return Results.NotFound(new ApiErrorResponse("post_not_found", "Post was not found.", DateTimeOffset.UtcNow));
+    }
+
+    var commentEntities = await dbContext.Comments
+        .AsNoTracking()
+        .Where(c => c.PostId == id)
+        .OrderBy(c => c.CreatedAtUtc)
+        .ThenBy(c => c.Id)
+        .ToListAsync(ct);
+
+    var comments = commentEntities.Select(ToCommentResponse).ToList();
+    return Results.Ok(new CommentListResponse(comments, comments.Count));
+});
+
+app.MapPost("/api/posts/{id:guid}/comments", async (
+    Guid id,
+    CreateCommentRequest request,
+    ClaimsPrincipal principal,
+    SocialDbContext dbContext,
+    CancellationToken ct) =>
+{
+    var identity = ExtractUserIdentity(principal);
+    if (identity is null)
+    {
+        return Results.Unauthorized();
+    }
+
+    var post = await dbContext.Posts.AsNoTracking().FirstOrDefaultAsync(p => p.Id == id, ct);
+    if (post is null)
+    {
+        return Results.NotFound(new ApiErrorResponse("post_not_found", "Post was not found.", DateTimeOffset.UtcNow));
+    }
+
+    var validationError = ValidateCommentContent(request.Content);
+    if (validationError is not null)
+    {
+        return Results.BadRequest(new ApiErrorResponse("validation_error", validationError, DateTimeOffset.UtcNow));
+    }
+
+    var now = DateTimeOffset.UtcNow;
+    var comment = new CommentEntity
+    {
+        Id = Guid.NewGuid(),
+        PostId = id,
+        AuthorId = identity.UserId,
+        AuthorUsername = identity.Username,
+        AuthorDisplayName = identity.DisplayName,
+        Content = request.Content.Trim(),
+        CreatedAtUtc = now
+    };
+
+    dbContext.Comments.Add(comment);
+
+    if (post.AuthorId != identity.UserId)
+    {
+        dbContext.Notifications.Add(new NotificationEntity
+        {
+            Id = Guid.NewGuid(),
+            RecipientUserId = post.AuthorId,
+            ActorUserId = identity.UserId,
+            ActorUsername = identity.Username,
+            ActorDisplayName = identity.DisplayName,
+            PostId = id,
+            CommentId = comment.Id,
+            Type = "comment",
+            Message = $"{identity.DisplayName} commented on your post.",
+            IsRead = false,
+            CreatedAtUtc = now
+        });
+    }
+
+    await dbContext.SaveChangesAsync(ct);
+    return Results.Created($"/api/posts/{id}/comments/{comment.Id}", ToCommentResponse(comment));
+}).RequireAuthorization();
+
+app.MapGet("/api/notifications", async (ClaimsPrincipal principal, SocialDbContext dbContext, CancellationToken ct) =>
+{
+    var identity = ExtractUserIdentity(principal);
+    if (identity is null)
+    {
+        return Results.Unauthorized();
+    }
+
+    var notificationEntities = await dbContext.Notifications
+        .AsNoTracking()
+        .Where(n => n.RecipientUserId == identity.UserId)
+        .OrderByDescending(n => n.CreatedAtUtc)
+        .ThenByDescending(n => n.Id)
+        .ToListAsync(ct);
+
+    var notifications = notificationEntities.Select(ToNotificationResponse).ToList();
+    var unreadCount = notifications.Count(n => !n.IsRead);
+
+    return Results.Ok(new NotificationListResponse(notifications, notifications.Count, unreadCount));
+}).RequireAuthorization();
+
+app.MapPost("/api/notifications/{id:guid}/read", async (Guid id, ClaimsPrincipal principal, SocialDbContext dbContext, CancellationToken ct) =>
+{
+    var identity = ExtractUserIdentity(principal);
+    if (identity is null)
+    {
+        return Results.Unauthorized();
+    }
+
+    var notification = await dbContext.Notifications.FirstOrDefaultAsync(n => n.Id == id, ct);
+    if (notification is null)
+    {
+        return Results.NotFound(new ApiErrorResponse("notification_not_found", "Notification was not found.", DateTimeOffset.UtcNow));
+    }
+
+    if (notification.RecipientUserId != identity.UserId)
+    {
+        return Results.Json(
+            new ApiErrorResponse("forbidden", "You can only access your own notifications.", DateTimeOffset.UtcNow),
+            statusCode: StatusCodes.Status403Forbidden);
+    }
+
+    if (!notification.IsRead)
+    {
+        notification.IsRead = true;
+        await dbContext.SaveChangesAsync(ct);
+    }
+
+    return Results.Ok(ToNotificationResponse(notification));
 }).RequireAuthorization();
 
 app.Run();
@@ -255,7 +412,22 @@ static string? ValidatePostContent(string? content)
     return null;
 }
 
-static PostResponse ToPostResponse(PostEntity post) =>
+static string? ValidateCommentContent(string? content)
+{
+    if (string.IsNullOrWhiteSpace(content))
+    {
+        return "Comment content is required.";
+    }
+
+    if (content.Trim().Length > 1000)
+    {
+        return "Comment content must be 1000 characters or fewer.";
+    }
+
+    return null;
+}
+
+static PostResponse ToPostResponse(PostEntity post, int commentCount = 0) =>
     new(
         post.Id,
         post.AuthorId,
@@ -264,7 +436,32 @@ static PostResponse ToPostResponse(PostEntity post) =>
         post.Content,
         post.CreatedAtUtc,
         post.UpdatedAtUtc,
-        post.UpdatedAtUtc > post.CreatedAtUtc);
+        post.UpdatedAtUtc > post.CreatedAtUtc,
+        commentCount);
+
+static CommentResponse ToCommentResponse(CommentEntity comment) =>
+    new(
+        comment.Id,
+        comment.PostId,
+        comment.AuthorId,
+        comment.AuthorUsername,
+        comment.AuthorDisplayName,
+        comment.Content,
+        comment.CreatedAtUtc);
+
+static NotificationResponse ToNotificationResponse(NotificationEntity notification) =>
+    new(
+        notification.Id,
+        notification.RecipientUserId,
+        notification.ActorUserId,
+        notification.ActorUsername,
+        notification.ActorDisplayName,
+        notification.PostId,
+        notification.CommentId,
+        notification.Type,
+        notification.Message,
+        notification.IsRead,
+        notification.CreatedAtUtc);
 
 static async Task InitializeDatabaseSafelyAsync(WebApplication app)
 {
