@@ -1,0 +1,136 @@
+services:
+  identity-db:
+    image: postgres:17-alpine
+    container_name: social-identity-db
+    environment:
+      POSTGRES_DB: ${IDENTITY_DB_NAME:-identity_db}
+      POSTGRES_USER: ${IDENTITY_DB_USER:-identity_user}
+      POSTGRES_PASSWORD: ${IDENTITY_DB_PASSWORD:-identity_dev_password}
+    ports:
+      - "5433:5432"
+    volumes:
+      - identity_db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - social-media-net
+
+  social-db:
+    image: postgres:17-alpine
+    container_name: social-social-db
+    environment:
+      POSTGRES_DB: ${SOCIAL_DB_NAME:-social_db}
+      POSTGRES_USER: ${SOCIAL_DB_USER:-social_user}
+      POSTGRES_PASSWORD: ${SOCIAL_DB_PASSWORD:-social_dev_password}
+    ports:
+      - "5434:5432"
+    volumes:
+      - social_db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - social-media-net
+
+  identity-service:
+    build:
+      context: .
+      dockerfile: src/IdentityService/Dockerfile
+    container_name: social-identity-service
+    environment:
+      ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Production}
+      ConnectionStrings__DefaultConnection: Host=identity-db;Port=5432;Database=${IDENTITY_DB_NAME:-identity_db};Username=${IDENTITY_DB_USER:-identity_user};Password=${IDENTITY_DB_PASSWORD:-identity_dev_password}
+      Jwt__Issuer: ${JWT_ISSUER:-social-media-identity}
+      Jwt__Audience: ${JWT_AUDIENCE:-social-media-clients}
+      Jwt__SigningKey: ${JWT_SIGNING_KEY:-}
+    ports:
+      - "5001:8080"
+    depends_on:
+      identity-db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/health"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    networks:
+      - social-media-net
+
+  social-service:
+    build:
+      context: .
+      dockerfile: src/SocialService/Dockerfile
+    container_name: social-social-service
+    environment:
+      ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Production}
+      ConnectionStrings__DefaultConnection: Host=social-db;Port=5432;Database=${SOCIAL_DB_NAME:-social_db};Username=${SOCIAL_DB_USER:-social_user};Password=${SOCIAL_DB_PASSWORD:-social_dev_password}
+      Jwt__Issuer: ${JWT_ISSUER:-social-media-identity}
+      Jwt__Audience: ${JWT_AUDIENCE:-social-media-clients}
+    ports:
+      - "5002:8080"
+    depends_on:
+      social-db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/health"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    networks:
+      - social-media-net
+
+  api-gateway:
+    build:
+      context: .
+      dockerfile: src/ApiGateway/Dockerfile
+    container_name: social-api-gateway
+    environment:
+      ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Production}
+      Cors__AllowedOrigins__0: http://localhost:4200
+      ReverseProxy__Clusters__identity-cluster__Destinations__identity-primary__Address: http://identity-service:8080
+      ReverseProxy__Clusters__social-cluster__Destinations__social-primary__Address: http://social-service:8080
+    ports:
+      - "5000:8080"
+    depends_on:
+      identity-service:
+        condition: service_healthy
+      social-service:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/health"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    networks:
+      - social-media-net
+
+  web-client:
+    build:
+      context: ./web-client
+      dockerfile: Dockerfile
+    container_name: social-web-client
+    ports:
+      - "4200:80"
+    depends_on:
+      api-gateway:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1/nginx-health"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - social-media-net
+
+volumes:
+  identity_db_data:
+  social_db_data:
+
+networks:
+  social-media-net:
+    driver: bridge
