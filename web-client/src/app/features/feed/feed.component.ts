@@ -5,11 +5,13 @@ import { RouterLink } from '@angular/router';
 import { CommentResponse, PostResponse } from '../../core/models/post.models';
 import { AuthService } from '../../core/services/auth.service';
 import { PostService } from '../../core/services/post.service';
+import { EmptyStateComponent } from '../../shared/components/empty-state/empty-state.component';
+import { SkeletonComponent } from '../../shared/components/skeleton/skeleton.component';
 
 @Component({
   selector: 'app-feed',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink],
+  imports: [CommonModule, FormsModule, RouterLink, SkeletonComponent, EmptyStateComponent],
   template: `
     <section class="feed-container">
       <header class="feed-header">
@@ -54,9 +56,12 @@ import { PostService } from '../../core/services/post.service';
       }
 
       @if (loading() && posts().length === 0) {
-        <p class="empty-state">Loading posts...</p>
+        <app-skeleton variant="post" [count]="3" />
       } @else if (!errorMessage() && posts().length === 0) {
-        <p class="empty-state">No posts yet. Be the first to share something!</p>
+        <app-empty-state
+          title="No posts yet"
+          message="Be the first to share something with the community."
+        />
       }
 
       <div class="post-list">

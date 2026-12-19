@@ -56,9 +56,10 @@ import { AuthService } from '../../core/services/auth.service';
       max-width: 540px;
       margin: 2rem auto;
       padding: 1.5rem;
-      border: 1px solid #cbd5e1;
-      border-radius: 8px;
-      background: #fff;
+      border: 1px solid var(--border-color);
+      border-radius: var(--radius-md);
+      background: var(--bg-surface);
+      box-shadow: var(--shadow-sm);
     }
     .profile-header {
       display: flex;
@@ -72,8 +73,8 @@ import { AuthService } from '../../core/services/auth.service';
       align-items: center;
       margin-bottom: 1.25rem;
       padding: 0.75rem;
-      background: #f8fafc;
-      border-radius: 6px;
+      background: var(--bg-subtle);
+      border-radius: var(--radius-sm);
     }
     .avatar {
       width: 56px;
@@ -90,9 +91,11 @@ import { AuthService } from '../../core/services/auth.service';
       display: block;
       width: 100%;
       margin-top: 0.25rem;
-      padding: 0.5rem;
-      border: 1px solid #94a3b8;
-      border-radius: 4px;
+      padding: 0.5rem 0.65rem;
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-sm);
+      background: var(--bg-page);
+      color: var(--text-primary);
       box-sizing: border-box;
     }
     button[type="submit"] {
