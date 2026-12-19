@@ -153,7 +153,8 @@ import { SkeletonComponent } from '../../shared/components/skeleton/skeleton.com
     .panel-header { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; margin-bottom: 0.85rem; }
     .panel h2 { margin: 0; font-size: 1.05rem; color: var(--text-primary); }
     .user-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.65rem; }
-    .user-row { display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; flex-wrap: wrap; padding: 0.65rem 0.75rem; border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--bg-page); }
+    .user-row { display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; flex-wrap: wrap; padding: 0.65rem 0.75rem; border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--bg-page); transition: border-color 0.15s ease, background-color 0.15s ease; }
+    .user-row:hover { border-color: var(--border-strong); background: var(--bg-surface); }
     .user-info { display: flex; align-items: center; gap: 0.75rem; min-width: 0; flex: 1 1 170px; }
     .user-info:hover .display-name { text-decoration: underline; }
     .user-text { min-width: 0; }

@@ -247,7 +247,8 @@ import { SkeletonComponent } from '../../shared/components/skeleton/skeleton.com
     </section>
   `,
   styles: [`
-    .search-form { display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; padding: 0.8rem 1rem; }
+    .search-form { display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; padding: 0.8rem 1rem; transition: border-color 0.15s ease; }
+    .search-form:focus-within { border-color: var(--accent); }
     .search-field { position: relative; flex: 1 1 220px; min-width: 0; }
     .search-field-icon { position: absolute; left: 0.85rem; top: 50%; transform: translateY(-50%); width: 17px; height: 17px; color: var(--text-muted); pointer-events: none; }
     .search-input { padding-left: 2.35rem; border-radius: var(--radius-full); }

@@ -97,7 +97,8 @@ import { SkeletonComponent } from '../../shared/components/skeleton/skeleton.com
   styles: [`
     .header-title-row { display: flex; align-items: center; gap: 0.55rem; flex-wrap: wrap; }
     .notification-list { display: flex; flex-direction: column; gap: 0.75rem; }
-    .notification-card { display: flex; justify-content: space-between; align-items: center; gap: 0.85rem; flex-wrap: wrap; padding: 0.95rem 1.1rem; transition: background-color 0.15s ease; }
+    .notification-card { display: flex; justify-content: space-between; align-items: center; gap: 0.85rem; flex-wrap: wrap; padding: 0.95rem 1.1rem; transition: background-color 0.15s ease, border-color 0.15s ease; }
+    .notification-card:hover { border-color: var(--border-strong); }
     .notification-card.unread { border-left: 4px solid var(--accent); background: var(--accent-soft); }
     .notification-main { display: flex; align-items: flex-start; gap: 0.75rem; min-width: 0; flex: 1 1 220px; }
     .notification-body { min-width: 0; }

@@ -314,6 +314,8 @@ import { SkeletonComponent } from '../../shared/components/skeleton/skeleton.com
   `,
   styles: [`
     .composer-card, .post-card { padding: 1rem 1.1rem; }
+    .post-card { transition: border-color 0.15s ease, box-shadow 0.15s ease; }
+    .post-card:hover { border-color: var(--border-strong); }
     .composer-top { display: flex; align-items: flex-start; gap: 0.75rem; }
     .composer-field { flex: 1; min-width: 0; }
     .composer-textarea { resize: vertical; min-height: 76px; border-radius: var(--radius-lg); }
