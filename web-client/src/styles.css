@@ -22,9 +22,9 @@
   --border-strong: #bcc0c4;
 
   /* Brand & accent tokens */
-  --accent: #1877f2;
-  --accent-hover: #166fe5;
-  --accent-soft: #e7f3ff;
+  --accent: #0d9488;
+  --accent-hover: #0f766e;
+  --accent-soft: #ccfbf1;
   --accent-text: #ffffff;
 
   /* Semantic status tokens */
@@ -41,7 +41,7 @@
   --danger-hover: #fee2e2;
 
   /* Cover gradient fallback */
-  --cover-gradient: linear-gradient(135deg, #1877f2 0%, #1d4ed8 55%, #1e3a8a 100%);
+  --cover-gradient: linear-gradient(135deg, #0d9488 0%, #0f766e 55%, #115e59 100%);
 
   /* Skeleton tokens */
   --skeleton-base: #e2e8f0;
@@ -76,10 +76,10 @@
   --border-strong: #525558;
 
   /* Brand & accent tokens */
-  --accent: #2d88ff;
-  --accent-hover: #4599ff;
-  --accent-soft: rgba(45, 136, 255, 0.18);
-  --accent-text: #ffffff;
+  --accent: #14b8a6;
+  --accent-hover: #2dd4bf;
+  --accent-soft: rgba(20, 184, 166, 0.18);
+  --accent-text: #042f2e;
 
   /* Semantic status tokens */
   --ok-bg: rgba(34, 197, 94, 0.18);
@@ -95,7 +95,7 @@
   --danger-hover: rgba(239, 68, 68, 0.18);
 
   /* Cover gradient fallback */
-  --cover-gradient: linear-gradient(135deg, #1d4ed8 0%, #1e293b 65%, #0f172a 100%);
+  --cover-gradient: linear-gradient(135deg, #0f766e 0%, #134e4a 65%, #0f172a 100%);
 
   /* Skeleton tokens */
   --skeleton-base: #3a3b3c;
