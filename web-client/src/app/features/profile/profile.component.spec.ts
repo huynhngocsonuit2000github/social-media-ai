@@ -4,6 +4,7 @@ import { of } from 'rxjs';
 import { vi } from 'vitest';
 import { ProfileComponent } from './profile.component';
 import { AuthService } from '../../core/services/auth.service';
+import { FriendService } from '../../core/services/friend.service';
 import { PostService } from '../../core/services/post.service';
 import { UserProfile } from '../../core/models/auth.models';
 
@@ -38,7 +39,12 @@ describe('ProfileComponent', () => {
       getUserProfile: vi.fn(() => of(otherUser)),
       updateProfile: vi.fn(() => of(ownerUser)),
       logout: vi.fn(),
+      isAuthenticated: vi.fn(() => true),
       currentUser: (() => ownerUser) as unknown as AuthService['currentUser']
+    };
+
+    const friendServiceSpy = {
+      getStatus: vi.fn(() => of({ status: 'None' }))
     };
 
     const postServiceSpy = {
@@ -69,6 +75,7 @@ describe('ProfileComponent', () => {
       providers: [
         provideRouter([]),
         { provide: AuthService, useValue: authServiceSpy },
+        { provide: FriendService, useValue: friendServiceSpy },
         { provide: PostService, useValue: postServiceSpy },
         {
           provide: ActivatedRoute,

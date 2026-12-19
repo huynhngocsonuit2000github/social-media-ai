@@ -1,4 +1,6 @@
+using System.Collections.Concurrent;
 using System.IdentityModel.Tokens.Jwt;
+using System.Net.Http.Json;
 using System.Security.Claims;
 using System.Text;
 using IdentityService.Data;
@@ -21,6 +23,15 @@ const string serviceVersion = "1.0.0-foundation";
 builder.Services.Configure<JwtOptions>(builder.Configuration.GetSection(JwtOptions.SectionName));
 builder.Services.AddSingleton<PasswordHashingService>();
 builder.Services.AddSingleton<JwtTokenService>();
+builder.Services.AddHttpClient("SocialService", client =>
+{
+    var socialBaseUrl = builder.Configuration["SocialService:BaseUrl"];
+    if (!string.IsNullOrWhiteSpace(socialBaseUrl))
+    {
+        client.BaseAddress = new Uri(socialBaseUrl, UriKind.Absolute);
+    }
+    client.Timeout = TimeSpan.FromSeconds(3);
+});
 
 builder.Services
     .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
@@ -106,6 +117,16 @@ app.MapGet("/api/users/{id:guid}", GetUserByIdAsync);
 app.MapPut("/api/users/me", UpdateCurrentUserAsync).RequireAuthorization();
 app.MapPut("/api/users/{id:guid}", UpdateUserByIdAsync).RequireAuthorization();
 
+app.MapGet("/api/friends", GetFriendsAsync).RequireAuthorization();
+app.MapGet("/api/friends/requests", GetPendingFriendRequestsAsync).RequireAuthorization();
+app.MapGet("/api/friends/status/{targetUserId:guid}", GetFriendshipStatusAsync).RequireAuthorization();
+app.MapPost("/api/friends/requests/{targetUserId:guid}", SendFriendRequestAsync).RequireAuthorization();
+app.MapPost("/api/friends/requests/{targetUserId:guid}/accept", AcceptFriendRequestAsync).RequireAuthorization();
+app.MapPost("/api/friends/requests/{targetUserId:guid}/reject", RejectFriendRequestAsync).RequireAuthorization();
+app.MapPost("/api/friends/requests/{targetUserId:guid}/cancel", CancelFriendRequestAsync).RequireAuthorization();
+app.MapDelete("/api/friends/{targetUserId:guid}", UnfriendAsync).RequireAuthorization();
+app.MapGet("/api/identity/users/{userId:guid}/friends", GetUserFriendIdsForServiceAsync);
+
 app.Run();
 
 static async Task InitializeDatabaseSafelyAsync(WebApplication app)
@@ -130,6 +151,21 @@ static async Task InitializeDatabaseSafelyAsync(WebApplication app)
                 """
                 ALTER TABLE identity.users ADD COLUMN IF NOT EXISTS "CoverUrl" character varying(500);
                 ALTER TABLE identity.users ADD COLUMN IF NOT EXISTS "Bio" character varying(500);
+                CREATE TABLE IF NOT EXISTS identity.friendships (
+                    "Id" uuid NOT NULL PRIMARY KEY,
+                    "LowUserId" uuid NOT NULL,
+                    "HighUserId" uuid NOT NULL,
+                    "RequesterId" uuid NOT NULL,
+                    "RecipientId" uuid NOT NULL,
+                    "Status" character varying(32) NOT NULL,
+                    "CreatedAtUtc" timestamp with time zone NOT NULL,
+                    "UpdatedAtUtc" timestamp with time zone NOT NULL,
+                    "AcceptedAtUtc" timestamp with time zone NULL
+                );
+                CREATE UNIQUE INDEX IF NOT EXISTS "IX_friendships_LowUserId_HighUserId" ON identity.friendships ("LowUserId", "HighUserId");
+                CREATE INDEX IF NOT EXISTS "IX_friendships_RequesterId" ON identity.friendships ("RequesterId");
+                CREATE INDEX IF NOT EXISTS "IX_friendships_RecipientId" ON identity.friendships ("RecipientId");
+                CREATE INDEX IF NOT EXISTS "IX_friendships_Status" ON identity.friendships ("Status");
                 """);
         }
 
@@ -476,6 +512,566 @@ static UserProfileResponse ToProfileResponse(UserAccount user) =>
         user.UpdatedAtUtc,
         user.CoverUrl,
         user.Bio);
+
+static (Guid LowUserId, Guid HighUserId) CanonicalizePair(Guid userA, Guid userB) =>
+    userA.CompareTo(userB) <= 0 ? (userA, userB) : (userB, userA);
+
+static async Task<IResult> GetFriendsAsync(
+    ClaimsPrincipal principal,
+    IdentityDbContext dbContext,
+    CancellationToken cancellationToken)
+{
+    if (!TryGetUserId(principal, out var currentUserId))
+    {
+        return Results.Unauthorized();
+    }
+
+    var friendships = await dbContext.Friendships
+        .AsNoTracking()
+        .Where(f => f.Status == FriendshipStatus.Accepted &&
+                    (f.LowUserId == currentUserId || f.HighUserId == currentUserId))
+        .OrderByDescending(f => f.AcceptedAtUtc ?? f.UpdatedAtUtc)
+        .ToListAsync(cancellationToken);
+
+    var friendIds = friendships
+        .Select(f => f.LowUserId == currentUserId ? f.HighUserId : f.LowUserId)
+        .Distinct()
+        .ToList();
+
+    var usersById = friendIds.Count == 0
+        ? new Dictionary<Guid, UserAccount>()
+        : await dbContext.Users
+            .AsNoTracking()
+            .Where(u => friendIds.Contains(u.Id))
+            .ToDictionaryAsync(u => u.Id, cancellationToken);
+
+    var friends = new List<FriendUserResponse>(friendships.Count);
+    foreach (var friendship in friendships)
+    {
+        var otherId = friendship.LowUserId == currentUserId ? friendship.HighUserId : friendship.LowUserId;
+        if (!usersById.TryGetValue(otherId, out var user))
+        {
+            continue;
+        }
+
+        friends.Add(new FriendUserResponse(
+            friendship.Id,
+            user.Id,
+            user.Username,
+            user.DisplayName,
+            user.AvatarUrl,
+            FriendshipStatus.Accepted,
+            friendship.CreatedAtUtc,
+            friendship.AcceptedAtUtc));
+    }
+
+    return Results.Ok(new FriendListResponse(friends, friends.Count));
+}
+
+static async Task<IResult> GetPendingFriendRequestsAsync(
+    ClaimsPrincipal principal,
+    IdentityDbContext dbContext,
+    CancellationToken cancellationToken)
+{
+    if (!TryGetUserId(principal, out var currentUserId))
+    {
+        return Results.Unauthorized();
+    }
+
+    var pending = await dbContext.Friendships
+        .AsNoTracking()
+        .Where(f => f.Status == "Pending" &&
+                    (f.RequesterId == currentUserId || f.RecipientId == currentUserId))
+        .OrderByDescending(f => f.CreatedAtUtc)
+        .ToListAsync(cancellationToken);
+
+    var otherIds = pending
+        .Select(f => f.RequesterId == currentUserId ? f.RecipientId : f.RequesterId)
+        .Distinct()
+        .ToList();
+
+    var usersById = otherIds.Count == 0
+        ? new Dictionary<Guid, UserAccount>()
+        : await dbContext.Users
+            .AsNoTracking()
+            .Where(u => otherIds.Contains(u.Id))
+            .ToDictionaryAsync(u => u.Id, cancellationToken);
+
+    var incoming = new List<FriendUserResponse>();
+    var outgoing = new List<FriendUserResponse>();
+
+    foreach (var friendship in pending)
+    {
+        var isIncoming = friendship.RecipientId == currentUserId;
+        var otherId = isIncoming ? friendship.RequesterId : friendship.RecipientId;
+        if (!usersById.TryGetValue(otherId, out var user))
+        {
+            continue;
+        }
+
+        var item = new FriendUserResponse(
+            friendship.Id,
+            user.Id,
+            user.Username,
+            user.DisplayName,
+            user.AvatarUrl,
+            isIncoming ? FriendshipStatus.PendingIncoming : FriendshipStatus.PendingOutgoing,
+            friendship.CreatedAtUtc);
+
+        if (isIncoming)
+        {
+            incoming.Add(item);
+        }
+        else
+        {
+            outgoing.Add(item);
+        }
+    }
+
+    return Results.Ok(new PendingFriendRequestsResponse(incoming, outgoing, incoming.Count, outgoing.Count));
+}
+
+static async Task<IResult> GetFriendshipStatusAsync(
+    Guid targetUserId,
+    ClaimsPrincipal principal,
+    IdentityDbContext dbContext,
+    CancellationToken cancellationToken)
+{
+    if (!TryGetUserId(principal, out var currentUserId))
+    {
+        return Results.Unauthorized();
+    }
+
+    if (currentUserId == targetUserId)
+    {
+        return Results.Ok(new FriendshipStatusResponse(targetUserId, FriendshipStatus.None));
+    }
+
+    var (lowId, highId) = CanonicalizePair(currentUserId, targetUserId);
+    var friendship = await dbContext.Friendships
+        .AsNoTracking()
+        .FirstOrDefaultAsync(f => f.LowUserId == lowId && f.HighUserId == highId, cancellationToken);
+
+    if (friendship is null)
+    {
+        return Results.Ok(new FriendshipStatusResponse(targetUserId, FriendshipStatus.None));
+    }
+
+    var status = friendship.Status == FriendshipStatus.Accepted
+        ? FriendshipStatus.Accepted
+        : friendship.RequesterId == currentUserId
+            ? FriendshipStatus.PendingOutgoing
+            : FriendshipStatus.PendingIncoming;
+
+    return Results.Ok(new FriendshipStatusResponse(
+        targetUserId,
+        status,
+        friendship.Id,
+        friendship.CreatedAtUtc,
+        friendship.AcceptedAtUtc));
+}
+
+static async Task<IResult> SendFriendRequestAsync(
+    Guid targetUserId,
+    ClaimsPrincipal principal,
+    IdentityDbContext dbContext,
+    IHttpClientFactory httpClientFactory,
+    CancellationToken cancellationToken)
+{
+    if (!TryGetUserId(principal, out var currentUserId))
+    {
+        return Results.Unauthorized();
+    }
+
+    if (currentUserId == targetUserId)
+    {
+        return Results.BadRequest(new ApiErrorResponse(
+            "self_friend_request",
+            "You cannot send a friend request to yourself.",
+            DateTimeOffset.UtcNow));
+    }
+
+    var currentUser = await dbContext.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == currentUserId, cancellationToken);
+    if (currentUser is null)
+    {
+        return Results.Unauthorized();
+    }
+
+    var targetExists = await dbContext.Users.AsNoTracking().AnyAsync(u => u.Id == targetUserId, cancellationToken);
+    if (!targetExists)
+    {
+        return Results.NotFound(new ApiErrorResponse(
+            "user_not_found",
+            "Target user was not found.",
+            DateTimeOffset.UtcNow));
+    }
+
+    var pair = CanonicalizePair(currentUserId, targetUserId);
+    var pairLock = FriendshipConcurrency.Locks.GetOrAdd(pair, _ => new SemaphoreSlim(1, 1));
+    await pairLock.WaitAsync(cancellationToken);
+    try
+    {
+        var existing = await dbContext.Friendships
+            .FirstOrDefaultAsync(f => f.LowUserId == pair.LowUserId && f.HighUserId == pair.HighUserId, cancellationToken);
+
+        if (existing is not null)
+        {
+            if (existing.Status == FriendshipStatus.Accepted)
+            {
+                return Results.Conflict(new ApiErrorResponse(
+                    "already_friends",
+                    "You are already friends with this user.",
+                    DateTimeOffset.UtcNow));
+            }
+
+            if (existing.RequesterId == currentUserId)
+            {
+                // Idempotent retry by the same sender.
+                return Results.Ok(new FriendshipStatusResponse(
+                    targetUserId,
+                    FriendshipStatus.PendingOutgoing,
+                    existing.Id,
+                    existing.CreatedAtUtc,
+                    existing.AcceptedAtUtc));
+            }
+
+            return Results.Conflict(new ApiErrorResponse(
+                "incoming_request_pending",
+                "This user has already sent you a friend request.",
+                DateTimeOffset.UtcNow));
+        }
+
+        var now = DateTimeOffset.UtcNow;
+        var friendship = new FriendshipEntity
+        {
+            Id = Guid.NewGuid(),
+            LowUserId = pair.LowUserId,
+            HighUserId = pair.HighUserId,
+            RequesterId = currentUserId,
+            RecipientId = targetUserId,
+            Status = "Pending",
+            CreatedAtUtc = now,
+            UpdatedAtUtc = now
+        };
+
+        dbContext.Friendships.Add(friendship);
+        try
+        {
+            await dbContext.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException)
+        {
+            dbContext.Entry(friendship).State = EntityState.Detached;
+            var concurrent = await dbContext.Friendships
+                .AsNoTracking()
+                .FirstOrDefaultAsync(f => f.LowUserId == pair.LowUserId && f.HighUserId == pair.HighUserId, cancellationToken);
+            if (concurrent is not null && concurrent.RequesterId == currentUserId && concurrent.Status == "Pending")
+            {
+                return Results.Ok(new FriendshipStatusResponse(
+                    targetUserId,
+                    FriendshipStatus.PendingOutgoing,
+                    concurrent.Id,
+                    concurrent.CreatedAtUtc));
+            }
+
+            return Results.Conflict(new ApiErrorResponse(
+                "duplicate_friend_request",
+                "A friendship or pending request already exists between these users.",
+                DateTimeOffset.UtcNow));
+        }
+
+        await SendFriendNotificationSafeAsync(
+            httpClientFactory,
+            new CreateFriendNotificationRequest(
+                targetUserId,
+                currentUser.Id,
+                currentUser.Username,
+                currentUser.DisplayName,
+                "friend_request",
+                $"{currentUser.DisplayName} sent you a friend request."),
+            cancellationToken);
+
+        return Results.Ok(new FriendshipStatusResponse(
+            targetUserId,
+            FriendshipStatus.PendingOutgoing,
+            friendship.Id,
+            friendship.CreatedAtUtc));
+    }
+    finally
+    {
+        pairLock.Release();
+    }
+}
+
+static async Task<IResult> AcceptFriendRequestAsync(
+    Guid targetUserId,
+    ClaimsPrincipal principal,
+    IdentityDbContext dbContext,
+    IHttpClientFactory httpClientFactory,
+    CancellationToken cancellationToken)
+{
+    if (!TryGetUserId(principal, out var currentUserId))
+    {
+        return Results.Unauthorized();
+    }
+
+    var currentUser = await dbContext.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == currentUserId, cancellationToken);
+    if (currentUser is null)
+    {
+        return Results.Unauthorized();
+    }
+
+    var pair = CanonicalizePair(currentUserId, targetUserId);
+    var pairLock = FriendshipConcurrency.Locks.GetOrAdd(pair, _ => new SemaphoreSlim(1, 1));
+    await pairLock.WaitAsync(cancellationToken);
+    try
+    {
+        var friendship = await dbContext.Friendships
+            .FirstOrDefaultAsync(f => f.LowUserId == pair.LowUserId && f.HighUserId == pair.HighUserId, cancellationToken);
+
+        if (friendship is null)
+        {
+            return Results.NotFound(new ApiErrorResponse(
+                "friend_request_not_found",
+                "Friend request was not found.",
+                DateTimeOffset.UtcNow));
+        }
+
+        if (friendship.Status == FriendshipStatus.Accepted)
+        {
+            return Results.Ok(new FriendshipStatusResponse(
+                targetUserId,
+                FriendshipStatus.Accepted,
+                friendship.Id,
+                friendship.CreatedAtUtc,
+                friendship.AcceptedAtUtc));
+        }
+
+        if (friendship.RecipientId != currentUserId)
+        {
+            return Results.Json(
+                new ApiErrorResponse(
+                    "forbidden_friendship_action",
+                    "Only the recipient of a friend request can accept it.",
+                    DateTimeOffset.UtcNow),
+                statusCode: StatusCodes.Status403Forbidden);
+        }
+
+        var now = DateTimeOffset.UtcNow;
+        friendship.Status = FriendshipStatus.Accepted;
+        friendship.AcceptedAtUtc = now;
+        friendship.UpdatedAtUtc = now;
+        await dbContext.SaveChangesAsync(cancellationToken);
+
+        await SendFriendNotificationSafeAsync(
+            httpClientFactory,
+            new CreateFriendNotificationRequest(
+                targetUserId,
+                currentUser.Id,
+                currentUser.Username,
+                currentUser.DisplayName,
+                "friend_accepted",
+                $"{currentUser.DisplayName} accepted your friend request."),
+            cancellationToken);
+
+        return Results.Ok(new FriendshipStatusResponse(
+            targetUserId,
+            FriendshipStatus.Accepted,
+            friendship.Id,
+            friendship.CreatedAtUtc,
+            friendship.AcceptedAtUtc));
+    }
+    finally
+    {
+        pairLock.Release();
+    }
+}
+
+static async Task<IResult> RejectFriendRequestAsync(
+    Guid targetUserId,
+    ClaimsPrincipal principal,
+    IdentityDbContext dbContext,
+    CancellationToken cancellationToken)
+{
+    if (!TryGetUserId(principal, out var currentUserId))
+    {
+        return Results.Unauthorized();
+    }
+
+    var pair = CanonicalizePair(currentUserId, targetUserId);
+    var pairLock = FriendshipConcurrency.Locks.GetOrAdd(pair, _ => new SemaphoreSlim(1, 1));
+    await pairLock.WaitAsync(cancellationToken);
+    try
+    {
+        var friendship = await dbContext.Friendships
+            .FirstOrDefaultAsync(f => f.LowUserId == pair.LowUserId && f.HighUserId == pair.HighUserId, cancellationToken);
+
+        if (friendship is null)
+        {
+            return Results.Ok(new FriendshipStatusResponse(targetUserId, FriendshipStatus.None));
+        }
+
+        if (friendship.Status == FriendshipStatus.Accepted)
+        {
+            return Results.Conflict(new ApiErrorResponse(
+                "already_friends",
+                "Cannot reject an already accepted friendship. Use unfriend instead.",
+                DateTimeOffset.UtcNow));
+        }
+
+        if (friendship.RecipientId != currentUserId)
+        {
+            return Results.Json(
+                new ApiErrorResponse(
+                    "forbidden_friendship_action",
+                    "Only the recipient of a friend request can reject it.",
+                    DateTimeOffset.UtcNow),
+                statusCode: StatusCodes.Status403Forbidden);
+        }
+
+        dbContext.Friendships.Remove(friendship);
+        await dbContext.SaveChangesAsync(cancellationToken);
+
+        return Results.Ok(new FriendshipStatusResponse(targetUserId, FriendshipStatus.None));
+    }
+    finally
+    {
+        pairLock.Release();
+    }
+}
+
+static async Task<IResult> CancelFriendRequestAsync(
+    Guid targetUserId,
+    ClaimsPrincipal principal,
+    IdentityDbContext dbContext,
+    CancellationToken cancellationToken)
+{
+    if (!TryGetUserId(principal, out var currentUserId))
+    {
+        return Results.Unauthorized();
+    }
+
+    var pair = CanonicalizePair(currentUserId, targetUserId);
+    var pairLock = FriendshipConcurrency.Locks.GetOrAdd(pair, _ => new SemaphoreSlim(1, 1));
+    await pairLock.WaitAsync(cancellationToken);
+    try
+    {
+        var friendship = await dbContext.Friendships
+            .FirstOrDefaultAsync(f => f.LowUserId == pair.LowUserId && f.HighUserId == pair.HighUserId, cancellationToken);
+
+        if (friendship is null)
+        {
+            return Results.Ok(new FriendshipStatusResponse(targetUserId, FriendshipStatus.None));
+        }
+
+        if (friendship.Status == FriendshipStatus.Accepted)
+        {
+            return Results.Conflict(new ApiErrorResponse(
+                "already_friends",
+                "Cannot cancel an already accepted friendship. Use unfriend instead.",
+                DateTimeOffset.UtcNow));
+        }
+
+        if (friendship.RequesterId != currentUserId)
+        {
+            return Results.Json(
+                new ApiErrorResponse(
+                    "forbidden_friendship_action",
+                    "Only the sender of a friend request can cancel it.",
+                    DateTimeOffset.UtcNow),
+                statusCode: StatusCodes.Status403Forbidden);
+        }
+
+        dbContext.Friendships.Remove(friendship);
+        await dbContext.SaveChangesAsync(cancellationToken);
+
+        return Results.Ok(new FriendshipStatusResponse(targetUserId, FriendshipStatus.None));
+    }
+    finally
+    {
+        pairLock.Release();
+    }
+}
+
+static async Task<IResult> UnfriendAsync(
+    Guid targetUserId,
+    ClaimsPrincipal principal,
+    IdentityDbContext dbContext,
+    CancellationToken cancellationToken)
+{
+    if (!TryGetUserId(principal, out var currentUserId))
+    {
+        return Results.Unauthorized();
+    }
+
+    var pair = CanonicalizePair(currentUserId, targetUserId);
+    var pairLock = FriendshipConcurrency.Locks.GetOrAdd(pair, _ => new SemaphoreSlim(1, 1));
+    await pairLock.WaitAsync(cancellationToken);
+    try
+    {
+        var friendship = await dbContext.Friendships
+            .FirstOrDefaultAsync(f => f.LowUserId == pair.LowUserId && f.HighUserId == pair.HighUserId, cancellationToken);
+
+        if (friendship is null)
+        {
+            return Results.Ok(new FriendshipStatusResponse(targetUserId, FriendshipStatus.None));
+        }
+
+        dbContext.Friendships.Remove(friendship);
+        await dbContext.SaveChangesAsync(cancellationToken);
+
+        return Results.Ok(new FriendshipStatusResponse(targetUserId, FriendshipStatus.None));
+    }
+    finally
+    {
+        pairLock.Release();
+    }
+}
+
+static async Task<IResult> GetUserFriendIdsForServiceAsync(
+    Guid userId,
+    IdentityDbContext dbContext,
+    CancellationToken cancellationToken)
+{
+    var friendships = await dbContext.Friendships
+        .AsNoTracking()
+        .Where(f => f.Status == FriendshipStatus.Accepted &&
+                    (f.LowUserId == userId || f.HighUserId == userId))
+        .ToListAsync(cancellationToken);
+
+    var friendIds = friendships
+        .Select(f => f.LowUserId == userId ? f.HighUserId : f.LowUserId)
+        .Distinct()
+        .ToList();
+
+    return Results.Ok(friendIds);
+}
+
+static async Task SendFriendNotificationSafeAsync(
+    IHttpClientFactory httpClientFactory,
+    CreateFriendNotificationRequest request,
+    CancellationToken cancellationToken)
+{
+    try
+    {
+        var client = httpClientFactory.CreateClient("SocialService");
+        if (client.BaseAddress is null)
+        {
+            return;
+        }
+
+        await client.PostAsJsonAsync("/api/social/internal/notifications/friend", request, cancellationToken);
+    }
+    catch
+    {
+        // Best-effort notification delivery; never fail friendship state transitions if SocialService is unavailable.
+    }
+}
+
+static class FriendshipConcurrency
+{
+    public static readonly ConcurrentDictionary<(Guid LowUserId, Guid HighUserId), SemaphoreSlim> Locks = new();
+}
 
 namespace IdentityService
 {
