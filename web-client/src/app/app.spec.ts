@@ -53,7 +53,7 @@ describe('App', () => {
     const { fixture } = setup(false);
     const app = fixture.componentInstance;
     expect(app).toBeTruthy();
-    expect(app.appTitle).toBe('Social Media AI');
+    expect(app.appTitle).toBe('Social Media');
   });
 
   it('should render primary navigation, operational section, and mobile navigation for guests', () => {
@@ -65,11 +65,11 @@ describe('App', () => {
     const mobileNav = compiled.querySelector('nav.mobile-nav');
     const rightRail = compiled.querySelector('aside.right-rail');
 
-    expect(primaryNav?.textContent).toContain('News Feed');
+    expect(primaryNav?.textContent).toContain('Feed');
     expect(primaryNav?.textContent).toContain('Search');
-    expect(primaryNav?.textContent).toContain('Sign In');
-    expect(primaryNav?.textContent).not.toContain('Platform Status');
-    expect(opsNav?.textContent).toContain('Platform Status');
+    expect(primaryNav?.textContent).toContain('Sign in');
+    expect(primaryNav?.textContent).not.toContain('Platform status');
+    expect(opsNav?.textContent).toContain('Platform status');
     expect(opsNav?.textContent).toContain('Architecture');
     expect(mobileNav?.textContent).toContain('Feed');
     expect(mobileNav?.textContent).toContain('Search');
@@ -87,13 +87,15 @@ describe('App', () => {
 
     expect(topTabs).toBeNull();
     expect(primaryNav?.textContent).toContain('Friends');
-    expect(primaryNav?.textContent).toContain('Notifications');
+    expect(primaryNav?.textContent).toContain('Activity');
     expect(primaryNav?.textContent).toContain('Profile');
     expect(mobileNav?.textContent).toContain('Friends');
-    expect(mobileNav?.textContent).toContain('Alerts');
+    expect(mobileNav?.textContent).toContain('Activity');
     expect(mobileNav?.textContent).toContain('Profile');
-    expect(rightRail?.textContent).toContain('Alice Johnson');
-    expect(rightRail?.textContent).toContain('@alice');
+    expect(rightRail?.textContent).toContain('Your connections');
+    expect(rightRail?.textContent).toContain('Recent activity');
+    expect(compiled.querySelector('.left .me')?.textContent).toContain('Alice Johnson');
+    expect(compiled.querySelector('.left .me')?.textContent).toContain('@alice');
 
     const logoutBtn = compiled.querySelector('.top-logout-btn') as HTMLButtonElement;
     logoutBtn.click();

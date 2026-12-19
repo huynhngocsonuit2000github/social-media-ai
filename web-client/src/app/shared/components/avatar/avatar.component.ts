@@ -6,7 +6,7 @@ import { Component, computed, input } from '@angular/core';
   standalone: true,
   imports: [CommonModule],
   template: `
-    <span class="avatar-root" [class]="sizeClass()" [attr.aria-label]="name()">
+    <span class="avatar avatar-root" [class]="variantClasses()" [attr.aria-label]="name()">
       @if (src()) {
         <img [src]="src()!" [alt]="name()" class="avatar-img" />
       } @else {
@@ -16,40 +16,49 @@ import { Component, computed, input } from '@angular/core';
   `,
   styles: [
     `
-      .avatar-root {
+      :host {
         display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        border-radius: var(--radius-full);
+        flex: 0 0 auto;
+      }
+      .avatar-root {
+        display: inline-grid;
+        place-items: center;
+        flex: 0 0 auto;
+        border-radius: 50%;
         overflow: hidden;
-        background: var(--accent-soft);
-        color: var(--accent);
+        background: #d3e5eb;
+        color: #244959;
         font-weight: 700;
-        flex-shrink: 0;
         user-select: none;
-        border: 1px solid var(--border-subtle);
+      }
+      .avatar-alt {
+        background: #e6d9ed;
+        color: #683f78;
+      }
+      .avatar-warm {
+        background: #f1dfbf;
+        color: #704f23;
       }
       .avatar-sm {
-        width: 32px;
-        height: 32px;
-        font-size: 0.78rem;
+        width: 36px;
+        height: 36px;
+        font-size: 12px;
       }
       .avatar-md {
-        width: 40px;
-        height: 40px;
-        font-size: 0.9rem;
+        width: 44px;
+        height: 44px;
+        font-size: 15px;
       }
       .avatar-lg {
-        width: 64px;
-        height: 64px;
-        font-size: 1.25rem;
+        width: 52px;
+        height: 52px;
+        font-size: 15px;
       }
       .avatar-xl {
-        width: 92px;
-        height: 92px;
-        font-size: 1.75rem;
-        border: 4px solid var(--bg-surface);
-        box-shadow: var(--shadow-sm);
+        width: 84px;
+        height: 84px;
+        font-size: 26px;
+        border: 4px solid var(--surface);
       }
       .avatar-img {
         width: 100%;
@@ -60,6 +69,13 @@ import { Component, computed, input } from '@angular/core';
       .avatar-initials {
         line-height: 1;
       }
+      @media (max-width: 767px) {
+        .avatar-account {
+          width: 36px;
+          height: 36px;
+          font-size: 12px;
+        }
+      }
     `
   ]
 })
@@ -67,8 +83,26 @@ export class AvatarComponent {
   readonly src = input<string | null | undefined>(null);
   readonly name = input<string>('User');
   readonly size = input<'sm' | 'md' | 'lg' | 'xl'>('md');
+  readonly tone = input<'default' | 'alt' | 'warm' | 'auto'>('auto');
+  readonly compactMobile = input(false);
 
-  readonly sizeClass = computed(() => `avatar-${this.size()}`);
+  readonly resolvedTone = computed<'default' | 'alt' | 'warm'>(() => {
+    const explicit = this.tone();
+    if (explicit !== 'auto') return explicit;
+    const raw = (this.name() || '').trim().toLowerCase();
+    if (!raw) return 'default';
+    let sum = 0;
+    for (let i = 0; i < raw.length; i++) sum += raw.charCodeAt(i);
+    if (raw.includes('alex') || sum % 3 === 1) return 'alt';
+    if (raw.includes('jamie') || sum % 3 === 2) return 'warm';
+    return 'default';
+  });
+
+  readonly variantClasses = computed(() => {
+    const toneClass = this.resolvedTone() === 'default' ? '' : `avatar-${this.resolvedTone()} ${this.resolvedTone()}`;
+    const mobClass = this.compactMobile() ? 'avatar-account' : '';
+    return `avatar-${this.size()} ${toneClass} ${mobClass}`.trim();
+  });
 
   readonly initials = computed(() => {
     const parts = this.name().trim().split(/\s+/).filter(Boolean);

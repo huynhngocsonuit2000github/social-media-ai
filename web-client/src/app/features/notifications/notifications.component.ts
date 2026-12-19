@@ -1,6 +1,7 @@
 import { CommonModule } from '@angular/common';
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { forkJoin } from 'rxjs';
 import { NotificationResponse } from '../../core/models/post.models';
 import { NotificationService } from '../../core/services/notification.service';
 import { AvatarComponent } from '../../shared/components/avatar/avatar.component';
@@ -12,144 +13,164 @@ import { SkeletonComponent } from '../../shared/components/skeleton/skeleton.com
   standalone: true,
   imports: [CommonModule, RouterLink, AvatarComponent, SkeletonComponent, EmptyStateComponent],
   template: `
-    <section class="social-page notifications-container">
-      <header class="social-page-header notifications-header">
-        <div>
-          <div class="header-title-row">
-            <h1>Notifications</h1>
-            @if (unreadCount() > 0) {
-              <span class="social-badge social-badge-accent">{{ unreadCount() }} unread</span>
-            }
-          </div>
-          <p class="social-subtitle">
-            @if (unreadCount() > 0) {
-              {{ unreadCount() }} unread notification{{ unreadCount() === 1 ? '' : 's' }}
-            } @else {
-              All caught up
-            }
-          </p>
+    <div class="heading">
+      <h1>Activity</h1>
+    </div>
+
+    @if (errorMessage()) {
+      <div class="error-banner" role="alert">
+        <span>{{ errorMessage() }}</span>
+        <button type="button" class="secondary" (click)="loadNotifications()">Retry</button>
+      </div>
+    }
+
+    @if (loading()) {
+      <app-skeleton variant="notification" [count]="3" />
+    } @else {
+      <section class="card">
+        <div class="row spread">
+          <h2 class="title" style="margin: 0">
+            Notifications<span class="notif-count-label">
+              ·
+              @if (unreadCount() > 0) {
+                <span>{{ unreadCount() }} unread {{ unreadCount() === 1 ? 'notification' : 'notifications' }}</span>
+              } @else {
+                <span>All caught up</span>
+              }
+            </span>
+          </h2>
+          @if (unreadCount() > 0) {
+            <button
+              type="button"
+              class="secondary"
+              [disabled]="markingAll()"
+              (click)="markAllAsRead()"
+            >
+              {{ markingAll() ? 'Marking...' : 'Mark all as read' }}
+            </button>
+          }
         </div>
-        <button
-          type="button"
-          class="social-btn social-btn-secondary social-btn-sm"
-          (click)="loadNotifications()"
-          [disabled]="loading()"
-        >
-          {{ loading() ? 'Refreshing...' : 'Refresh' }}
-        </button>
-      </header>
 
-      @if (errorMessage()) {
-        <div class="social-banner social-banner-error" role="alert">
-          {{ errorMessage() }}
-        </div>
-      }
+        <div class="line"></div>
 
-      @if (loading() && notifications().length === 0) {
-        <app-skeleton variant="notification" [count]="4" />
-      } @else if (!errorMessage() && notifications().length === 0) {
-        <app-empty-state
-          title="No notifications yet"
-          message="When someone comments on your posts or connects with you, you will see it here."
-        />
-      }
-
-      <div class="notification-list">
-        @for (item of notifications(); track item.id) {
-          <article class="social-card notification-card" [class.unread]="!item.isRead">
-            <div class="notification-main">
-              <app-avatar [name]="item.actorDisplayName || item.actorUsername" size="md" />
-              <div class="notification-body">
-                <p class="notification-message">
-                  <a class="actor-link" [routerLink]="['/users', item.actorUserId]">
-                    {{ item.actorDisplayName }}
-                  </a>
-                  <span class="post-handle">&#64;{{ item.actorUsername }}</span>
-                  <span> {{ formatNotificationAction(item) }}</span>
-                </p>
-                <time class="notification-time" [attr.datetime]="item.createdAtUtc">
-                  {{ item.createdAtUtc | date: 'medium' }}
-                </time>
-              </div>
-            </div>
-
-            <div class="notification-actions">
-              <a routerLink="/feed" class="social-btn social-btn-ghost social-btn-sm">View Feed</a>
-              @if (!item.isRead) {
+        @if (orderedNotifications().length === 0) {
+          <app-empty-state
+            title="No notifications yet"
+            message="When friends react, comment, or connect with you, updates will appear here."
+          />
+        } @else {
+          @for (item of orderedNotifications(); track item.id) {
+            @if (!item.isRead) {
+              <div class="row notice notification-card unread">
+                <a [routerLink]="['/users', item.actorUserId]">
+                  <app-avatar [name]="item.actorDisplayName || item.actorUsername" size="md" />
+                </a>
+                <div class="grow notification-message">
+                  <strong>{{ item.actorDisplayName || item.actorUsername }}</strong>
+                  {{ notificationText(item) }}
+                  <div class="small">
+                    <time [attr.datetime]="item.createdAtUtc">{{ item.createdAtUtc | date: 'mediumDate' }}</time>
+                    · @{{ item.actorUsername }} · Unread
+                  </div>
+                </div>
                 <button
                   type="button"
-                  class="social-btn social-btn-secondary social-btn-sm"
-                  (click)="markAsRead(item.id)"
+                  class="mark-read-btn"
+                  aria-label="Mark as read"
+                  title="Mark as read"
                   [disabled]="markingId() === item.id"
+                  (click)="markAsRead(item.id)"
                 >
-                  {{ markingId() === item.id ? 'Marking...' : 'Mark as read' }}
+                  <span aria-hidden="true">●</span>
+                  <span class="sr-only">Mark as read</span>
                 </button>
-                <span class="unread-dot" aria-hidden="true"></span>
-              } @else {
-                <span class="social-badge read-badge">Read</span>
-              }
-            </div>
-          </article>
+              </div>
+            } @else {
+              <div class="person notification-card">
+                <a [routerLink]="['/users', item.actorUserId]">
+                  <app-avatar [name]="item.actorDisplayName || item.actorUsername" size="lg" />
+                </a>
+                <div class="grow notification-message">
+                  <strong>{{ item.actorDisplayName || item.actorUsername }}</strong>
+                  {{ notificationText(item) }}
+                  <div class="small">
+                    <time [attr.datetime]="item.createdAtUtc">{{ item.createdAtUtc | date: 'mediumDate' }}</time>
+                    · @{{ item.actorUsername }} · Read
+                  </div>
+                </div>
+              </div>
+            }
+          }
         }
-      </div>
-    </section>
+      </section>
+    }
   `,
   styles: [`
-    .header-title-row { display: flex; align-items: center; gap: 0.55rem; flex-wrap: wrap; }
-    .notification-list { display: flex; flex-direction: column; gap: 0.75rem; }
-    .notification-card { display: flex; justify-content: space-between; align-items: center; gap: 0.85rem; flex-wrap: wrap; padding: 0.95rem 1.1rem; transition: background-color 0.15s ease, border-color 0.15s ease; }
-    .notification-card:hover { border-color: var(--border-strong); }
-    .notification-card.unread { border-left: 4px solid var(--accent); background: var(--accent-soft); }
-    .notification-main { display: flex; align-items: flex-start; gap: 0.75rem; min-width: 0; flex: 1 1 220px; }
-    .notification-body { min-width: 0; }
-    .notification-message { margin: 0 0 0.25rem; color: var(--text-primary); font-size: 0.94rem; overflow-wrap: anywhere; }
-    .actor-link { font-weight: 700; color: var(--text-primary); margin-right: 0.25rem; }
-    .actor-link:hover { text-decoration: underline; }
-    .notification-time { color: var(--text-muted); font-size: 0.82rem; }
-    .notification-actions { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
-    .unread-dot { width: 9px; height: 9px; border-radius: var(--radius-full); background: var(--accent); flex-shrink: 0; }
-    @media (max-width: 479px) { .notification-card { padding: 0.85rem; } }
+    :host { display: block; min-width: 0; }
+    .notice + .notice { margin-top: 12px; }
+    .mark-read-btn {
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      display: grid;
+      place-items: center;
+      color: var(--accent);
+      flex-shrink: 0;
+    }
+    .mark-read-btn:hover { background: var(--surface); }
+    @media (max-width: 767px) {
+      .notif-count-label {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        padding: 0;
+        margin: -1px;
+        overflow: hidden;
+        clip: rect(0, 0, 0, 0);
+        white-space: nowrap;
+        border: 0;
+      }
+      .mark-read-btn { width: 22px; height: 28px; }
+      .notification-card.notice { padding: 9px 12px; }
+      .notification-message {
+        font-size: 13.5px;
+        line-height: 1.35;
+      }
+    }
   `]
 })
 export class NotificationsComponent implements OnInit {
   private readonly notificationService = inject(NotificationService);
 
   readonly notifications = signal<NotificationResponse[]>([]);
-  readonly unreadCount = signal(0);
+  readonly orderedNotifications = computed(() => {
+    const items = this.notifications();
+    return [...items].sort((a, b) => Number(a.isRead) - Number(b.isRead));
+  });
+  readonly unreadCount = computed(() => this.notifications().filter((n) => !n.isRead).length);
   readonly loading = signal(false);
   readonly markingId = signal<string | null>(null);
+  readonly markingAll = signal(false);
   readonly errorMessage = signal<string | null>(null);
 
   ngOnInit(): void {
     this.loadNotifications();
   }
 
-  formatNotificationAction(item: NotificationResponse): string {
-    const message = item.message?.trim() ?? '';
-    if (message) {
+  notificationText(item: NotificationResponse): string {
+    const raw = item.message?.trim();
+    if (raw) {
       const displayName = item.actorDisplayName?.trim();
-      if (
-        displayName &&
-        message.startsWith(displayName) &&
-        (message.length === displayName.length || /^\s/.test(message.slice(displayName.length)))
-      ) {
-        const suffix = message.slice(displayName.length).trim();
-        if (suffix) {
-          return suffix;
-        }
+      if (displayName && raw.startsWith(`${displayName} `)) {
+        return raw.slice(displayName.length + 1);
       }
-
-      return message;
+      return raw;
     }
-
-    switch (item.type) {
-      case 'friend_request':
-        return 'sent you a friend request.';
-      case 'friend_accepted':
-        return 'accepted your friend request.';
-      default:
-        return 'commented on your post.';
-    }
+    return item.type === 'friend_request'
+      ? 'sent you a friend request.'
+      : item.type === 'friend_accepted'
+        ? 'accepted your friend request.'
+        : 'interacted with your post.';
   }
 
   loadNotifications(): void {
@@ -157,14 +178,13 @@ export class NotificationsComponent implements OnInit {
     this.errorMessage.set(null);
 
     this.notificationService.getNotifications().subscribe({
-      next: (response) => {
-        this.notifications.set(response.notifications);
-        this.unreadCount.set(response.unreadCount);
+      next: (res) => {
+        this.notifications.set(res.notifications);
         this.loading.set(false);
       },
       error: (err) => {
-        this.errorMessage.set(err?.error?.message ?? 'Unable to load notifications.');
         this.loading.set(false);
+        this.errorMessage.set(err?.error?.message ?? 'Unable to load notifications.');
       }
     });
   }
@@ -174,16 +194,36 @@ export class NotificationsComponent implements OnInit {
     this.errorMessage.set(null);
 
     this.notificationService.markAsRead(id).subscribe({
-      next: (updated) => {
-        this.notifications.update((items) =>
-          items.map((item) => (item.id === id ? updated : item))
+      next: () => {
+        this.notifications.update((current) =>
+          current.map((item) => (item.id === id ? { ...item, isRead: true } : item))
         );
-        this.unreadCount.set(this.notifications().filter((n) => !n.isRead).length);
         this.markingId.set(null);
       },
       error: (err) => {
-        this.errorMessage.set(err?.error?.message ?? 'Unable to mark notification as read.');
         this.markingId.set(null);
+        this.errorMessage.set(err?.error?.message ?? 'Failed to mark notification as read.');
+      }
+    });
+  }
+
+  markAllAsRead(): void {
+    const unread = this.notifications().filter((n) => !n.isRead);
+    if (unread.length === 0) return;
+    this.markingAll.set(true);
+    this.errorMessage.set(null);
+
+    forkJoin(unread.map((item) => this.notificationService.markAsRead(item.id))).subscribe({
+      next: () => {
+        const readSet = new Set(unread.map((u) => u.id));
+        this.notifications.update((current) =>
+          current.map((item) => (readSet.has(item.id) ? { ...item, isRead: true } : item))
+        );
+        this.markingAll.set(false);
+      },
+      error: (err) => {
+        this.markingAll.set(false);
+        this.errorMessage.set(err?.error?.message ?? 'Failed to mark notifications as read.');
       }
     });
   }

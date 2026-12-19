@@ -13,18 +13,56 @@ import { SearchComponent } from './features/search/search.component';
 export const routes: Routes = [
   {
     path: '',
-    component: DashboardComponent,
-    title: 'Platform Status | Social Media'
+    redirectTo: 'feed',
+    pathMatch: 'full'
   },
   {
     path: 'feed',
     component: FeedComponent,
-    title: 'News Feed | Social Media'
+    title: 'Your feed | Social Media'
   },
   {
     path: 'search',
     component: SearchComponent,
     title: 'Search | Social Media'
+  },
+  {
+    path: 'friends',
+    component: FriendsComponent,
+    canActivate: [authGuard],
+    title: 'Friends | Social Media'
+  },
+  {
+    path: 'notifications',
+    component: NotificationsComponent,
+    canActivate: [authGuard],
+    title: 'Activity | Social Media'
+  },
+  {
+    path: 'profile',
+    component: ProfileComponent,
+    canActivate: [authGuard],
+    title: 'Profile | Social Media'
+  },
+  {
+    path: 'profile/:id',
+    component: ProfileComponent,
+    title: 'User Profile | Social Media'
+  },
+  {
+    path: 'users/:id',
+    component: ProfileComponent,
+    title: 'User Profile | Social Media'
+  },
+  {
+    path: 'operations',
+    component: DashboardComponent,
+    title: 'Platform status | Social Media'
+  },
+  {
+    path: 'dashboard',
+    redirectTo: 'operations',
+    pathMatch: 'full'
   },
   {
     path: 'architecture',
@@ -42,30 +80,7 @@ export const routes: Routes = [
     title: 'Create Account | Social Media'
   },
   {
-    path: 'notifications',
-    component: NotificationsComponent,
-    canActivate: [authGuard],
-    title: 'Notifications | Social Media'
-  },
-  {
-    path: 'friends',
-    component: FriendsComponent,
-    canActivate: [authGuard],
-    title: 'Friends | Social Media'
-  },
-  {
-    path: 'profile',
-    component: ProfileComponent,
-    canActivate: [authGuard],
-    title: 'Profile | Social Media'
-  },
-  {
-    path: 'users/:id',
-    component: ProfileComponent,
-    title: 'User Profile | Social Media'
-  },
-  {
     path: '**',
-    redirectTo: ''
+    redirectTo: 'feed'
   }
 ];

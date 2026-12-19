@@ -98,15 +98,22 @@ describe('ProfileComponent', () => {
     return { fixture, authServiceSpy, friendServiceSpy, postServiceSpy };
   }
 
-  it('shows edit form, shared avatar, and timeline for own profile', () => {
+  it('shows edit form when toggled, shared avatar, and timeline for own profile', () => {
     const { fixture, authServiceSpy, postServiceSpy } = setupTestBed(null);
     const compiled = fixture.nativeElement as HTMLElement;
 
-    expect(compiled.querySelector('form.edit-form')).not.toBeNull();
     expect(compiled.querySelector('app-avatar')).not.toBeNull();
     expect(compiled.querySelector('.timeline-post')?.textContent).toContain('Timeline post');
     expect(postServiceSpy.getFeed).toHaveBeenCalledWith(50, 0, ownerUser.id);
 
+    const editToggle = Array.from(compiled.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Edit profile')
+    ) as HTMLButtonElement;
+    expect(editToggle).toBeTruthy();
+    editToggle.click();
+    fixture.detectChanges();
+
+    expect(compiled.querySelector('form.edit-form')).not.toBeNull();
     fixture.componentInstance.saveProfile();
     fixture.detectChanges();
     expect(authServiceSpy.updateProfile).toHaveBeenCalledTimes(1);

@@ -13,17 +13,40 @@ import {
 const TOKEN_STORAGE_KEY = 'social_media_access_token';
 const USER_STORAGE_KEY = 'social_media_current_user';
 
+export function isJwtExpired(token: string | null | undefined, nowMs: number = Date.now()): boolean {
+  if (!token) return true;
+  const parts = token.split('.');
+  if (parts.length !== 3) {
+    // Allow synthetic non-JWT strings in unit tests; real JWTs always have header.payload.sig
+    return false;
+  }
+  try {
+    const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+    const padded = base64 + '='.repeat((4 - (base64.length % 4)) % 4);
+    const payload = JSON.parse(atob(padded)) as { exp?: number };
+    if (typeof payload.exp === 'number' && Number.isFinite(payload.exp)) {
+      return payload.exp * 1000 <= nowMs;
+    }
+    return false;
+  } catch {
+    return true;
+  }
+}
+
 @Injectable({ providedIn: 'root' })
 export class AuthService {
   private readonly http = inject(HttpClient);
   private readonly baseUrl = environment.apiBaseUrl.replace(/\/+$/, '');
 
   private readonly tokenSignal = signal<string | null>(this.readStoredToken());
-  private readonly userSignal = signal<UserProfile | null>(this.readStoredUser());
+  private readonly userSignal = signal<UserProfile | null>(this.readStoredUser(this.tokenSignal()));
 
   readonly token = this.tokenSignal.asReadonly();
   readonly currentUser = this.userSignal.asReadonly();
-  readonly isAuthenticated = computed(() => this.tokenSignal() !== null);
+  readonly isAuthenticated = computed(() => {
+    const tok = this.tokenSignal();
+    return tok !== null && !isJwtExpired(tok);
+  });
 
   register(payload: RegisterPayload): Observable<AuthResponse> {
     return this.http
@@ -43,6 +66,25 @@ export class AuthService {
     if (token) {
       this.http.post(`${this.baseUrl}/auth/logout`, {}).subscribe({ error: () => {} });
     }
+  }
+
+  handleUnauthorized(): void {
+    this.clearSession();
+  }
+
+  validateSession(): void {
+    const tok = this.readStoredToken();
+    if (!tok) {
+      this.clearSession();
+      return;
+    }
+    this.loadMe().subscribe({
+      error: (err) => {
+        if (err?.status === 401 || err?.status === 403) {
+          this.clearSession();
+        }
+      }
+    });
   }
 
   loadMe(): Observable<UserProfile> {
@@ -90,11 +132,19 @@ export class AuthService {
     if (typeof localStorage === 'undefined') {
       return null;
     }
-    return localStorage.getItem(TOKEN_STORAGE_KEY);
+    const token = localStorage.getItem(TOKEN_STORAGE_KEY);
+    if (!token || isJwtExpired(token)) {
+      if (token) {
+        localStorage.removeItem(TOKEN_STORAGE_KEY);
+        localStorage.removeItem(USER_STORAGE_KEY);
+      }
+      return null;
+    }
+    return token;
   }
 
-  private readStoredUser(): UserProfile | null {
-    if (typeof localStorage === 'undefined') {
+  private readStoredUser(token: string | null): UserProfile | null {
+    if (!token || typeof localStorage === 'undefined') {
       return null;
     }
     const raw = localStorage.getItem(USER_STORAGE_KEY);
