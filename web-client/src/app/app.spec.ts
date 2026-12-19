@@ -35,10 +35,12 @@ describe('App', () => {
     const mobileNav = compiled.querySelector('nav.mobile-nav');
 
     expect(primaryNav?.textContent).toContain('News Feed');
+    expect(primaryNav?.textContent).toContain('Search');
     expect(primaryNav?.textContent).not.toContain('Platform Status');
     expect(opsNav?.textContent).toContain('Platform Status');
     expect(opsNav?.textContent).toContain('Architecture');
     expect(mobileNav?.textContent).toContain('Feed');
+    expect(mobileNav?.textContent).toContain('Search');
   });
 
   it('should toggle theme when theme button is clicked', () => {

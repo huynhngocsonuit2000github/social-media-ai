@@ -286,3 +286,36 @@ public sealed record PendingFriendRequestsResponse(
     IReadOnlyList<FriendUserResponse> Outgoing,
     int IncomingCount,
     int OutgoingCount);
+
+/// <summary>
+/// Public user summary returned in user search results (excludes private account fields such as email).
+/// </summary>
+public sealed record UserSearchItemResponse(
+    Guid Id,
+    string Username,
+    string DisplayName,
+    string? AvatarUrl,
+    string? Bio,
+    DateTimeOffset CreatedAtUtc);
+
+/// <summary>
+/// Paginated user search response returned by Identity Service.
+/// </summary>
+public sealed record UserSearchResponse(
+    string Query,
+    IReadOnlyList<UserSearchItemResponse> Users,
+    int TotalCount,
+    int Page,
+    int PageSize,
+    bool HasMore);
+
+/// <summary>
+/// Paginated visible post search response returned by Social Service.
+/// </summary>
+public sealed record PostSearchResponse(
+    string Query,
+    IReadOnlyList<PostResponse> Posts,
+    int TotalCount,
+    int Page,
+    int PageSize,
+    bool HasMore);

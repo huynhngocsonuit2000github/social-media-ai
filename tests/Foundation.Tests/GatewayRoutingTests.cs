@@ -92,6 +92,23 @@ public sealed class GatewayRoutingTests : IAsyncLifetime
         Assert.True(socialStatus.Database.Connected);
     }
 
+    [Fact]
+    public async Task GatewayRoutes_ForwardUserAndPostSearchRequestsToTargetServices()
+    {
+        using var client = _gatewayFactory!.CreateClient();
+
+        var userSearch = await client.GetFromJsonAsync<UserSearchResponse>("/api/users/search?q=test");
+        var postSearch = await client.GetFromJsonAsync<PostSearchResponse>("/api/posts/search?q=test");
+
+        Assert.NotNull(userSearch);
+        Assert.Equal("test", userSearch.Query);
+        Assert.Equal(1, userSearch.Page);
+
+        Assert.NotNull(postSearch);
+        Assert.Equal("test", postSearch.Query);
+        Assert.Equal(1, postSearch.Page);
+    }
+
     private sealed class InMemoryForwarderHttpClientFactory(
         HttpMessageHandler identityHandler,
         HttpMessageHandler socialHandler) : IForwarderHttpClientFactory

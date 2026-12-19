@@ -48,6 +48,8 @@ check_json_contains "Gateway Health" "$GATEWAY_URL/api/health" "api-gateway"
 check_json_contains "Gateway Identity Route" "$GATEWAY_URL/api/identity/status" "identity_db"
 check_json_contains "Gateway Social Route" "$GATEWAY_URL/api/social/status" "social_db"
 check_json_contains "Gateway Aggregated Status" "$GATEWAY_URL/api/gateway/status" "Healthy"
+check_json_contains "Gateway User Search Route" "$GATEWAY_URL/api/users/search?q=smoke" "totalCount"
+check_json_contains "Gateway Post Search Route" "$GATEWAY_URL/api/posts/search?q=smoke" "totalCount"
 check_json_contains "Web Client Proxy to Gateway" "$WEB_URL/api/health" "api-gateway"
 
 echo "All foundation smoke checks passed."

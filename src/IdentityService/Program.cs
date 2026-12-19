@@ -113,6 +113,7 @@ app.MapPost("/api/auth/login", LoginAsync);
 app.MapPost("/api/auth/logout", Logout).RequireAuthorization();
 app.MapGet("/api/auth/me", GetCurrentUserAsync).RequireAuthorization();
 app.MapGet("/api/users/me", GetCurrentUserAsync).RequireAuthorization();
+app.MapGet("/api/users/search", SearchUsersAsync);
 app.MapGet("/api/users/{id:guid}", GetUserByIdAsync);
 app.MapPut("/api/users/me", UpdateCurrentUserAsync).RequireAuthorization();
 app.MapPut("/api/users/{id:guid}", UpdateUserByIdAsync).RequireAuthorization();
@@ -151,6 +152,7 @@ static async Task InitializeDatabaseSafelyAsync(WebApplication app)
                 """
                 ALTER TABLE identity.users ADD COLUMN IF NOT EXISTS "CoverUrl" character varying(500);
                 ALTER TABLE identity.users ADD COLUMN IF NOT EXISTS "Bio" character varying(500);
+                CREATE INDEX IF NOT EXISTS "IX_users_DisplayName" ON identity.users ("DisplayName");
                 CREATE TABLE IF NOT EXISTS identity.friendships (
                     "Id" uuid NOT NULL PRIMARY KEY,
                     "LowUserId" uuid NOT NULL,
@@ -398,6 +400,86 @@ static async Task<IResult> GetUserByIdAsync(
 {
     var user = await dbContext.Users.FirstOrDefaultAsync(u => u.Id == id, cancellationToken);
     return user is null ? Results.NotFound() : Results.Ok(ToProfileResponse(user));
+}
+
+static async Task<IResult> SearchUsersAsync(
+    string? q,
+    int? page,
+    int? pageSize,
+    IdentityDbContext dbContext,
+    CancellationToken cancellationToken)
+{
+    const int maxSearchQueryLength = 100;
+    const int defaultSearchPageSize = 10;
+    const int maxSearchPageSize = 50;
+    const int maxSearchPage = 1000;
+
+    var trimmedQuery = q?.Trim() ?? string.Empty;
+    var normalizedPage = Math.Clamp(page ?? 1, 1, maxSearchPage);
+    var normalizedPageSize = Math.Clamp(pageSize ?? defaultSearchPageSize, 1, maxSearchPageSize);
+
+    if (trimmedQuery.Length > maxSearchQueryLength)
+    {
+        return Results.BadRequest(new ApiErrorResponse(
+            "invalid_search_query",
+            $"Search query must be {maxSearchQueryLength} characters or fewer.",
+            DateTimeOffset.UtcNow));
+    }
+
+    if (string.IsNullOrEmpty(trimmedQuery))
+    {
+        return Results.Ok(new UserSearchResponse(
+            string.Empty,
+            Array.Empty<UserSearchItemResponse>(),
+            0,
+            normalizedPage,
+            normalizedPageSize,
+            false));
+    }
+
+    var termUpper = trimmedQuery.ToUpperInvariant();
+    var termLower = trimmedQuery.ToLowerInvariant();
+
+    var matchingUsers = dbContext.Users
+        .AsNoTracking()
+        .Where(u =>
+            u.NormalizedUsername.Contains(termUpper) ||
+            u.DisplayName.ToLower().Contains(termLower) ||
+            (u.Bio != null && u.Bio.ToLower().Contains(termLower)));
+
+    var totalCount = await matchingUsers.CountAsync(cancellationToken);
+    var skip = (normalizedPage - 1) * normalizedPageSize;
+
+    var users = totalCount == 0 || skip >= totalCount
+        ? new List<UserSearchItemResponse>()
+        : await matchingUsers
+            .OrderBy(u =>
+                u.NormalizedUsername == termUpper ? 0 :
+                u.NormalizedUsername.StartsWith(termUpper) ? 1 :
+                u.DisplayName.ToLower().StartsWith(termLower) ? 2 :
+                u.NormalizedUsername.Contains(termUpper) || u.DisplayName.ToLower().Contains(termLower) ? 3 : 4)
+            .ThenBy(u => u.NormalizedUsername)
+            .ThenBy(u => u.Id)
+            .Skip(skip)
+            .Take(normalizedPageSize)
+            .Select(u => new UserSearchItemResponse(
+                u.Id,
+                u.Username,
+                u.DisplayName,
+                u.AvatarUrl,
+                u.Bio,
+                u.CreatedAtUtc))
+            .ToListAsync(cancellationToken);
+
+    var hasMore = (long)skip + users.Count < totalCount;
+
+    return Results.Ok(new UserSearchResponse(
+        trimmedQuery,
+        users,
+        totalCount,
+        normalizedPage,
+        normalizedPageSize,
+        hasMore));
 }
 
 static async Task<IResult> UpdateCurrentUserAsync(

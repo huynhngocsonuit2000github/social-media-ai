@@ -184,43 +184,93 @@ app.MapGet("/api/posts", async (
         .Take(normalizedLimit)
         .ToListAsync(ct);
 
-    var postIds = postEntities.Select(p => p.Id).ToList();
-    var commentCounts = postIds.Count == 0
-        ? new Dictionary<Guid, int>()
-        : await dbContext.Comments
-            .AsNoTracking()
-            .Where(c => postIds.Contains(c.PostId))
-            .GroupBy(c => c.PostId)
-            .Select(g => new { PostId = g.Key, Count = g.Count() })
-            .ToDictionaryAsync(x => x.PostId, x => x.Count, ct);
-
-    var likeCounts = postIds.Count == 0
-        ? new Dictionary<Guid, int>()
-        : await dbContext.PostLikes
-            .AsNoTracking()
-            .Where(l => postIds.Contains(l.PostId))
-            .GroupBy(l => l.PostId)
-            .Select(g => new { PostId = g.Key, Count = g.Count() })
-            .ToDictionaryAsync(x => x.PostId, x => x.Count, ct);
-
-    var likedPostIds = currentUserId is null || postIds.Count == 0
-        ? new HashSet<Guid>()
-        : (await dbContext.PostLikes
-            .AsNoTracking()
-            .Where(l => postIds.Contains(l.PostId) && l.UserId == currentUserId.Value)
-            .Select(l => l.PostId)
-            .ToListAsync(ct))
-            .ToHashSet();
-
-    var posts = postEntities
-        .Select(p => ToPostResponse(
-            p,
-            commentCounts.GetValueOrDefault(p.Id, 0),
-            likeCounts.GetValueOrDefault(p.Id),
-            likedPostIds.Contains(p.Id)))
-        .ToList();
+    var posts = await EnrichPostsAsync(postEntities, currentUserId, dbContext, ct);
 
     return Results.Ok(new FeedResponse(posts, totalCount));
+});
+
+app.MapGet("/api/posts/search", async (
+    ClaimsPrincipal principal,
+    HttpRequest httpRequest,
+    IHttpClientFactory httpClientFactory,
+    ILoggerFactory loggerFactory,
+    SocialDbContext dbContext,
+    string? q,
+    int? page,
+    int? pageSize,
+    CancellationToken ct) =>
+{
+    const int maxSearchQueryLength = 100;
+    const int defaultSearchPageSize = 10;
+    const int maxSearchPageSize = 50;
+    const int maxSearchPage = 1000;
+
+    var trimmedQuery = q?.Trim() ?? string.Empty;
+    var normalizedPage = Math.Clamp(page ?? 1, 1, maxSearchPage);
+    var normalizedPageSize = Math.Clamp(pageSize ?? defaultSearchPageSize, 1, maxSearchPageSize);
+
+    if (trimmedQuery.Length > maxSearchQueryLength)
+    {
+        return Results.BadRequest(new ApiErrorResponse(
+            "invalid_search_query",
+            $"Search query must be {maxSearchQueryLength} characters or fewer.",
+            DateTimeOffset.UtcNow));
+    }
+
+    if (string.IsNullOrEmpty(trimmedQuery))
+    {
+        return Results.Ok(new PostSearchResponse(
+            string.Empty,
+            Array.Empty<PostResponse>(),
+            0,
+            normalizedPage,
+            normalizedPageSize,
+            false));
+    }
+
+    var termLower = trimmedQuery.ToLowerInvariant();
+    var currentUserId = ExtractUserIdentity(principal)?.UserId;
+
+    var query = dbContext.Posts
+        .AsNoTracking()
+        .Where(p => p.Content.ToLower().Contains(termLower));
+
+    if (currentUserId is null)
+    {
+        query = query.Where(p => p.Audience == PostAudience.Public);
+    }
+    else
+    {
+        var logger = loggerFactory.CreateLogger("PostSearchAuthorization");
+        var friendIds = await GetFriendIdsAsync(httpRequest, httpClientFactory, logger, ct);
+        query = query.Where(p =>
+            p.Audience == PostAudience.Public ||
+            p.AuthorId == currentUserId.Value ||
+            (p.Audience == PostAudience.Friends && friendIds.Contains(p.AuthorId)));
+    }
+
+    var totalCount = await query.CountAsync(ct);
+    var skip = (normalizedPage - 1) * normalizedPageSize;
+
+    var postEntities = totalCount == 0 || skip >= totalCount
+        ? new List<PostEntity>()
+        : await query
+            .OrderByDescending(p => p.CreatedAtUtc)
+            .ThenByDescending(p => p.Id)
+            .Skip(skip)
+            .Take(normalizedPageSize)
+            .ToListAsync(ct);
+
+    var posts = await EnrichPostsAsync(postEntities, currentUserId, dbContext, ct);
+    var hasMore = (long)skip + posts.Count < totalCount;
+
+    return Results.Ok(new PostSearchResponse(
+        trimmedQuery,
+        posts,
+        totalCount,
+        normalizedPage,
+        normalizedPageSize,
+        hasMore));
 });
 
 app.MapGet("/api/posts/{id:guid}", async (
@@ -717,6 +767,50 @@ static string? ValidateCommentContent(string? content)
     }
 
     return null;
+}
+
+static async Task<List<PostResponse>> EnrichPostsAsync(
+    IReadOnlyList<PostEntity> postEntities,
+    Guid? currentUserId,
+    SocialDbContext dbContext,
+    CancellationToken ct)
+{
+    if (postEntities.Count == 0)
+    {
+        return new List<PostResponse>();
+    }
+
+    var postIds = postEntities.Select(p => p.Id).ToList();
+    var commentCounts = await dbContext.Comments
+        .AsNoTracking()
+        .Where(c => postIds.Contains(c.PostId))
+        .GroupBy(c => c.PostId)
+        .Select(g => new { PostId = g.Key, Count = g.Count() })
+        .ToDictionaryAsync(x => x.PostId, x => x.Count, ct);
+
+    var likeCounts = await dbContext.PostLikes
+        .AsNoTracking()
+        .Where(l => postIds.Contains(l.PostId))
+        .GroupBy(l => l.PostId)
+        .Select(g => new { PostId = g.Key, Count = g.Count() })
+        .ToDictionaryAsync(x => x.PostId, x => x.Count, ct);
+
+    var likedPostIds = currentUserId is null
+        ? new HashSet<Guid>()
+        : (await dbContext.PostLikes
+            .AsNoTracking()
+            .Where(l => postIds.Contains(l.PostId) && l.UserId == currentUserId.Value)
+            .Select(l => l.PostId)
+            .ToListAsync(ct))
+            .ToHashSet();
+
+    return postEntities
+        .Select(p => ToPostResponse(
+            p,
+            commentCounts.GetValueOrDefault(p.Id, 0),
+            likeCounts.GetValueOrDefault(p.Id),
+            likedPostIds.Contains(p.Id)))
+        .ToList();
 }
 
 static PostResponse ToPostResponse(PostEntity post, int commentCount = 0, int likeCount = 0, bool isLikedByCurrentUser = false) =>
