@@ -14,336 +14,270 @@ import { SkeletonComponent } from '../../shared/components/skeleton/skeleton.com
   standalone: true,
   imports: [CommonModule, FormsModule, RouterLink, AvatarComponent, SkeletonComponent, EmptyStateComponent],
   template: `
-    <section class="social-page feed-container">
-      <header class="social-page-header feed-header">
-        <div>
-          <h1>News Feed</h1>
-          <p class="social-subtitle">Latest posts from people across the community</p>
-        </div>
-        <button
-          type="button"
-          class="social-btn social-btn-secondary social-btn-sm"
-          (click)="loadFeed()"
-          [disabled]="loading()"
-        >
-          {{ loading() ? 'Refreshing...' : 'Refresh' }}
-        </button>
-      </header>
+    <div class="heading">
+      <h1>Your feed</h1>
+    </div>
 
-      @if (authService.isAuthenticated()) {
-        <form class="social-card composer-card" (ngSubmit)="createPost()" aria-label="Create a post">
-          <div class="composer-top">
-            <app-avatar
-              [src]="authService.currentUser()?.avatarUrl"
-              [name]="authService.currentUser()?.displayName || authService.currentUser()?.username || 'User'"
-              size="md"
-            />
-            <div class="composer-field">
-              <label for="new-post-content" class="sr-only">Share a post</label>
+    @if (errorMessage()) {
+      <div class="error-banner" role="alert">
+        <span>{{ errorMessage() }}</span>
+        <button type="button" class="secondary" (click)="loadFeed()">Retry</button>
+      </div>
+    }
+
+    @if (authService.isAuthenticated()) {
+      <form class="card composer composer-card" (ngSubmit)="createPost()">
+        <div class="row composer-row">
+          <app-avatar
+            [src]="authService.currentUser()?.avatarUrl"
+            [name]="authService.currentUser()?.displayName || authService.currentUser()?.username || 'You'"
+            size="md"
+          />
+          <textarea
+            class="grow"
+            name="newContent"
+            [(ngModel)]="newContent"
+            rows="2"
+            maxlength="2000"
+            aria-label="Write a post"
+            placeholder="Share something with your friends"
+            (focus)="composerExpanded.set(true)"
+          ></textarea>
+        </div>
+
+        <div class="line"></div>
+
+        <div class="row spread">
+          <div class="row">
+            <select name="newAudience" [(ngModel)]="newAudience" aria-label="Audience">
+              <option value="Public">Public</option>
+              <option value="Friends">Friends</option>
+              <option value="OnlyMe">Only me</option>
+            </select>
+            @if (composerExpanded() || newContent.length > 0) {
+              <span class="small">{{ newContent.length }} / 2000</span>
+            }
+          </div>
+          <button type="submit" class="primary" [disabled]="submitting() || !newContent.trim()">
+            {{ submitting() ? 'Posting...' : 'Post' }}
+          </button>
+        </div>
+      </form>
+    } @else {
+      <section class="card guest-banner">
+        <div class="row spread">
+          <p class="small" style="margin: 0">
+            <a routerLink="/login" class="accent-link">Sign in</a>
+            or
+            <a routerLink="/register" class="accent-link">create an account</a>
+            to share updates, connect with friends, and comment.
+          </p>
+        </div>
+      </section>
+    }
+
+    @if (loading()) {
+      <app-skeleton variant="post" [count]="2" />
+    } @else if (posts().length === 0) {
+      <app-empty-state
+        title="No posts yet"
+        message="There are no visible posts right now. Share the first update with the community."
+      />
+    } @else {
+      @for (post of posts(); track post.id) {
+        <article class="card post post-card">
+          <div class="row">
+            <a [routerLink]="['/users', post.authorId]" aria-label="View author profile">
+              <app-avatar [name]="post.authorDisplayName || post.authorUsername" size="md" />
+            </a>
+            <div class="grow">
+              <div class="name">
+                <a [routerLink]="['/users', post.authorId]">{{ post.authorDisplayName || post.authorUsername }}</a>
+              </div>
+              <div class="small">
+                <time [attr.datetime]="post.createdAtUtc">{{ post.createdAtUtc | date: 'mediumDate' }}</time>
+                ·
+                <span class="audience-badge">{{ formatAudience(post.audience) }}</span>
+                @if (post.isEdited) {
+                  <span> · Edited</span>
+                }
+              </div>
+            </div>
+
+            @if (isOwner(post)) {
+              <button
+                type="button"
+                class="icon-btn"
+                (click)="toggleOwnerMenu(post.id)"
+                aria-label="Post options"
+                title="Post options"
+              >
+                ···
+              </button>
+            } @else {
+              <button
+                type="button"
+                class="icon-btn"
+                aria-label="Post options"
+                [routerLink]="['/users', post.authorId]"
+              >
+                ···
+              </button>
+            }
+          </div>
+
+          @if (isOwner(post) && ownerMenuPostId() === post.id && editingPostId() !== post.id) {
+            <div class="row owner-menu">
+              <button type="button" class="secondary" (click)="startEdit(post)">Edit</button>
+              <button
+                type="button"
+                class="secondary"
+                [disabled]="deletingPostId() === post.id"
+                (click)="deletePost(post.id)"
+              >
+                {{ deletingPostId() === post.id ? 'Deleting...' : 'Delete' }}
+              </button>
+            </div>
+          }
+
+          @if (editingPostId() === post.id) {
+            <div class="edit-box composer">
               <textarea
-                id="new-post-content"
-                name="newPostContent"
-                class="social-textarea composer-textarea"
+                name="editContent-{{ post.id }}"
+                [(ngModel)]="editContent"
                 rows="3"
                 maxlength="2000"
-                [(ngModel)]="newContent"
-                placeholder="What's on your mind?"
-                [disabled]="submitting()"
+                aria-label="Edit post text"
               ></textarea>
+              <div class="line"></div>
+              <div class="row spread">
+                <select name="editAudience-{{ post.id }}" [(ngModel)]="editAudience" aria-label="Edit audience">
+                  <option value="Public">Public</option>
+                  <option value="Friends">Friends</option>
+                  <option value="OnlyMe">Only me</option>
+                </select>
+                <div class="row">
+                  <button type="button" class="secondary" (click)="cancelEdit()" [disabled]="savingEdit()">
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    class="primary"
+                    (click)="saveEdit(post.id)"
+                    [disabled]="savingEdit() || !editContent.trim()"
+                  >
+                    {{ savingEdit() ? 'Saving...' : 'Save' }}
+                  </button>
+                </div>
+              </div>
             </div>
+          } @else {
+            <p class="post-content">{{ post.content }}</p>
+          }
+
+          <div class="stats">
+            <span>♡ {{ post.likeCount }} {{ post.likeCount === 1 ? 'like' : 'likes' }}</span>
+            <span>{{ post.commentCount }} {{ post.commentCount === 1 ? 'comment' : 'comments' }}</span>
           </div>
 
-          <div class="social-divider" aria-hidden="true"></div>
-
-          <div class="composer-footer">
-            <div class="composer-controls">
-              <label for="new-post-audience" class="sr-only">Post audience</label>
-              <select
-                id="new-post-audience"
-                name="newPostAudience"
-                class="social-select audience-select"
-                [(ngModel)]="newAudience"
-                [disabled]="submitting()"
-              >
-                <option value="Public">Public</option>
-                <option value="Friends">Friends</option>
-                <option value="OnlyMe">Only Me</option>
-              </select>
-              <span class="char-count">{{ newContent.trim().length }} / 2000</span>
-            </div>
+          <div class="actions">
             <button
-              type="submit"
-              class="social-btn social-btn-primary"
-              [disabled]="submitting() || !newContent.trim()"
+              type="button"
+              class="btn-like"
+              [class.liked]="post.isLikedByCurrentUser"
+              [attr.aria-pressed]="post.isLikedByCurrentUser"
+              [disabled]="!authService.isAuthenticated() || likingPostId() === post.id"
+              (click)="toggleLike(post)"
             >
-              {{ submitting() ? 'Posting...' : 'Post' }}
+              ♡ {{ post.isLikedByCurrentUser ? 'Liked' : 'Like' }}
+            </button>
+            <button
+              type="button"
+              class="btn-comment"
+              [class.liked]="isCommentsExpanded(post.id)"
+              [attr.aria-expanded]="isCommentsExpanded(post.id)"
+              (click)="toggleComments(post.id)"
+            >
+              ▤ Comment
             </button>
           </div>
-        </form>
-      } @else {
-        <div class="social-banner social-banner-info">
-          <a routerLink="/login">Sign in</a> or <a routerLink="/register">create an account</a> to publish, like, edit, or comment on posts.
-        </div>
-      }
 
-      @if (errorMessage()) {
-        <div class="social-banner social-banner-error" role="alert">
-          {{ errorMessage() }}
-        </div>
-      }
+          @if (isCommentsExpanded(post.id)) {
+            <div class="comments-section">
+              <div class="line"></div>
 
-      @if (loading() && posts().length === 0) {
-        <app-skeleton variant="post" [count]="3" />
-      } @else if (!errorMessage() && posts().length === 0) {
-        <app-empty-state
-          title="No posts yet"
-          message="Be the first to share something with the community."
-        />
-      }
-
-      <div class="post-list">
-        @for (post of posts(); track post.id) {
-          <article class="social-card post-card">
-            <header class="post-card-header">
-              <div class="post-author-row">
-                <a [routerLink]="['/users', post.authorId]" [attr.aria-label]="'View ' + (post.authorDisplayName || post.authorUsername) + ' profile'">
-                  <app-avatar [name]="post.authorDisplayName || post.authorUsername" size="md" />
-                </a>
-                <div class="post-author-info">
-                  <div class="post-author-name">
-                    <a class="post-author-link" [routerLink]="['/users', post.authorId]">
-                      {{ post.authorDisplayName }}
-                    </a>
-                    <span class="post-handle">&#64;{{ post.authorUsername }}</span>
-                  </div>
-                  <div class="post-meta-line">
-                    <time [attr.datetime]="post.createdAtUtc">
-                      {{ post.createdAtUtc | date: 'medium' }}
-                    </time>
-                    @if (post.isEdited) {
-                      <span>&middot; Edited</span>
-                    }
-                    <span class="social-badge audience-badge" [attr.data-audience]="post.audience">
-                      {{ formatAudience(post.audience) }}
-                    </span>
-                  </div>
-                </div>
-              </div>
-
-              @if (isOwner(post) && editingPostId() !== post.id) {
-                <div class="post-owner-actions">
-                  <button
-                    type="button"
-                    class="social-btn social-btn-ghost social-btn-sm"
-                    (click)="startEdit(post)"
-                  >
-                    Edit
-                  </button>
-                  <button
-                    type="button"
-                    class="social-btn social-btn-danger social-btn-sm"
-                    (click)="deletePost(post.id)"
-                    [disabled]="deletingPostId() === post.id"
-                  >
-                    {{ deletingPostId() === post.id ? 'Deleting...' : 'Delete' }}
-                  </button>
-                </div>
-              }
-            </header>
-
-            @if (editingPostId() === post.id) {
-              <div class="edit-box">
-                <label class="sr-only" [attr.for]="'edit-post-' + post.id">Edit post content</label>
-                <textarea
-                  [id]="'edit-post-' + post.id"
-                  class="social-textarea"
-                  rows="3"
-                  maxlength="2000"
-                  [(ngModel)]="editContent"
-                  [ngModelOptions]="{ standalone: true }"
-                  [disabled]="savingEdit()"
-                ></textarea>
-                <div class="edit-actions">
-                  <select
-                    class="social-select audience-select"
-                    [(ngModel)]="editAudience"
-                    [ngModelOptions]="{ standalone: true }"
-                    [disabled]="savingEdit()"
-                    aria-label="Edit post audience"
-                  >
-                    <option value="Public">Public</option>
-                    <option value="Friends">Friends</option>
-                    <option value="OnlyMe">Only Me</option>
-                  </select>
-                  <div class="edit-btn-group">
-                    <button
-                      type="button"
-                      class="social-btn social-btn-secondary social-btn-sm"
-                      (click)="cancelEdit()"
-                      [disabled]="savingEdit()"
-                    >
-                      Cancel
-                    </button>
-                    <button
-                      type="button"
-                      class="social-btn social-btn-primary social-btn-sm"
-                      (click)="saveEdit(post.id)"
-                      [disabled]="savingEdit() || !editContent.trim()"
-                    >
-                      {{ savingEdit() ? 'Saving...' : 'Save' }}
-                    </button>
-                  </div>
-                </div>
-              </div>
-            } @else {
-              <p class="post-body-text post-content">{{ post.content }}</p>
-            }
-
-            <div class="post-stats-row">
-              <span>{{ post.likeCount }} {{ post.likeCount === 1 ? 'like' : 'likes' }}</span>
-              <span>{{ post.commentCount }} {{ post.commentCount === 1 ? 'comment' : 'comments' }}</span>
-            </div>
-
-            <footer class="post-actions">
-              <button
-                type="button"
-                class="action-btn btn-like"
-                [class.liked]="post.isLikedByCurrentUser"
-                (click)="toggleLike(post)"
-                [disabled]="!authService.isAuthenticated() || likingPostId() === post.id"
-                [attr.aria-pressed]="post.isLikedByCurrentUser"
-              >
-                <svg class="social-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                  <path d="M7 11v9H4a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1h3Zm0 0 4-7a2 2 0 0 1 3 1.7V10h4.5a2 2 0 0 1 1.9 2.5l-1.5 6A2 2 0 0 1 17 20H7" stroke-linejoin="round" />
-                </svg>
-                <span>{{ post.isLikedByCurrentUser ? 'Unlike' : 'Like' }}</span>
-              </button>
-
-              <button
-                type="button"
-                class="action-btn btn-comment"
-                [class.active]="isCommentsExpanded(post.id)"
-                (click)="toggleComments(post.id)"
-                [attr.aria-expanded]="isCommentsExpanded(post.id)"
-              >
-                <svg class="social-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                  <path d="M21 12a8 8 0 0 1-8 8H7l-4 3v-7a8 8 0 1 1 18-4Z" stroke-linejoin="round" />
-                </svg>
-                <span>{{ isCommentsExpanded(post.id) ? 'Hide comments' : 'Comments' }}</span>
-              </button>
-            </footer>
-
-            @if (isCommentsExpanded(post.id)) {
-              <section class="comments-section" aria-label="Comments">
-                @if (loadingCommentsPostId() === post.id) {
-                  <p class="comments-empty">Loading comments...</p>
-                } @else if ((commentsByPostId()[post.id] ?? []).length === 0) {
-                  <p class="comments-empty">No comments yet. Start the conversation below.</p>
+              @if (loadingCommentsPostId() === post.id) {
+                <p class="small">Loading comments...</p>
+              } @else {
+                @if (postComments(post.id).length === 0) {
+                  <p class="small">No comments yet. Be the first to reply.</p>
                 } @else {
-                  <ul class="comment-list">
-                    @for (comment of commentsByPostId()[post.id] ?? []; track comment.id) {
-                      <li class="comment-item">
-                        <app-avatar
-                          [name]="comment.authorDisplayName || comment.authorUsername"
-                          size="sm"
-                        />
-                        <div class="comment-body">
-                          <div class="comment-bubble">
-                            <div class="comment-meta">
-                              <a class="comment-author" [routerLink]="['/users', comment.authorId]">
-                                {{ comment.authorDisplayName }}
-                              </a>
-                              <span class="post-handle">&#64;{{ comment.authorUsername }}</span>
-                            </div>
-                            <p class="comment-content">{{ comment.content }}</p>
+                  <div class="comment-list">
+                    @for (comment of postComments(post.id); track comment.id) {
+                      <div class="row comment-item">
+                        <app-avatar [name]="comment.authorDisplayName || comment.authorUsername" size="sm" />
+                        <div class="comment">
+                          <div class="row spread">
+                            <strong class="name">{{ comment.authorDisplayName || comment.authorUsername }}</strong>
+                            <span class="small">{{ comment.createdAtUtc | date: 'short' }}</span>
                           </div>
-                          <time class="comment-time" [attr.datetime]="comment.createdAtUtc">
-                            {{ comment.createdAtUtc | date: 'short' }}
-                          </time>
+                          <div>{{ comment.content }}</div>
                         </div>
-                      </li>
+                      </div>
                     }
-                  </ul>
+                  </div>
                 }
+              }
 
-                @if (authService.isAuthenticated()) {
-                  <form class="comment-form" (ngSubmit)="submitComment(post.id)">
-                    <app-avatar
-                      [src]="authService.currentUser()?.avatarUrl"
-                      [name]="authService.currentUser()?.displayName || authService.currentUser()?.username || 'User'"
-                      size="sm"
-                    />
-                    <input
-                      type="text"
-                      class="social-input comment-input"
-                      maxlength="1000"
-                      [ngModel]="commentDrafts()[post.id] ?? ''"
-                      (ngModelChange)="updateCommentDraft(post.id, $event)"
-                      [ngModelOptions]="{ standalone: true }"
-                      placeholder="Write a comment..."
-                      aria-label="Write a comment"
-                      [disabled]="submittingCommentPostId() === post.id"
-                    />
-                    <button
-                      type="submit"
-                      class="social-btn social-btn-primary social-btn-sm"
-                      [disabled]="submittingCommentPostId() === post.id || !(commentDrafts()[post.id] ?? '').trim()"
-                    >
-                      {{ submittingCommentPostId() === post.id ? 'Sending...' : 'Comment' }}
-                    </button>
-                  </form>
-                }
-              </section>
-            }
-          </article>
-        }
-      </div>
+              @if (authService.isAuthenticated()) {
+                <form class="row comment-form" (ngSubmit)="submitComment(post.id)">
+                  <input
+                    class="query grow"
+                    type="text"
+                    name="commentDraft-{{ post.id }}"
+                    [ngModel]="commentDraft(post.id)"
+                    (ngModelChange)="updateCommentDraft(post.id, $event)"
+                    placeholder="Write a comment..."
+                    aria-label="Write a comment"
+                    maxlength="1000"
+                  />
+                  <button
+                    type="submit"
+                    class="primary"
+                    [disabled]="submittingCommentPostId() === post.id || !commentDraft(post.id).trim()"
+                  >
+                    {{ submittingCommentPostId() === post.id ? 'Sending...' : 'Reply' }}
+                  </button>
+                </form>
+              }
+            </div>
+          }
+        </article>
+      }
 
       @if (hasMore()) {
-        <div #scrollSentinel class="feed-pagination">
+        <div #scrollSentinel class="pagination-row">
           @if (loadingMore()) {
             <app-skeleton variant="post" [count]="1" />
           } @else {
-            <button type="button" class="social-btn social-btn-secondary" (click)="loadMore()">
+            <button type="button" class="secondary" (click)="loadMore()">
               Load more posts
             </button>
           }
         </div>
       }
-    </section>
+    }
   `,
   styles: [`
-    .composer-card, .post-card { padding: 1rem 1.1rem; }
-    .post-card { transition: border-color 0.15s ease, box-shadow 0.15s ease; }
-    .post-card:hover { border-color: var(--border-strong); }
-    .composer-top { display: flex; align-items: flex-start; gap: 0.75rem; }
-    .composer-field { flex: 1; min-width: 0; }
-    .composer-textarea { resize: vertical; min-height: 76px; border-radius: var(--radius-lg); }
-    .composer-footer, .edit-actions { display: flex; justify-content: space-between; align-items: center; gap: 0.65rem; flex-wrap: wrap; }
-    .composer-controls, .edit-btn-group, .post-owner-actions { display: flex; align-items: center; gap: 0.45rem; flex-wrap: wrap; }
-    .char-count { font-size: 0.82rem; color: var(--text-muted); }
-    .post-list { display: flex; flex-direction: column; gap: 0.9rem; }
-    .edit-box { margin-top: 0.75rem; display: flex; flex-direction: column; gap: 0.65rem; }
-    .post-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.35rem; margin-top: 0.55rem; padding-top: 0.45rem; border-top: 1px solid var(--border-subtle); }
-    .action-btn { display: inline-flex; align-items: center; justify-content: center; gap: 0.45rem; padding: 0.5rem 0.65rem; border: none; border-radius: var(--radius-sm); background: transparent; color: var(--text-secondary); font-size: 0.9rem; font-weight: 600; cursor: pointer; transition: background-color 0.15s ease, color 0.15s ease; }
-    .action-btn:hover:not(:disabled) { background: var(--bg-hover-soft); color: var(--text-primary); }
-    .action-btn:disabled { opacity: 0.55; cursor: not-allowed; }
-    .btn-like.liked, .btn-comment.active { color: var(--accent); background: var(--accent-soft); }
-    .comments-section { margin-top: 0.65rem; padding-top: 0.75rem; border-top: 1px solid var(--border-subtle); display: flex; flex-direction: column; gap: 0.7rem; }
-    .comment-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.6rem; }
-    .comment-item { display: flex; align-items: flex-start; gap: 0.55rem; }
-    .comment-body { flex: 1; min-width: 0; }
-    .comment-bubble { background: var(--bg-subtle); border-radius: var(--radius-lg); padding: 0.5rem 0.8rem; }
-    .comment-meta { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0.35rem; font-size: 0.85rem; }
-    .comment-author { font-weight: 700; color: var(--text-primary); }
-    .comment-author:hover { text-decoration: underline; }
-    .comment-content { margin: 0.2rem 0 0; font-size: 0.9rem; color: var(--text-primary); white-space: pre-wrap; overflow-wrap: anywhere; }
-    .comment-time { display: inline-block; margin: 0.2rem 0 0 0.6rem; font-size: 0.76rem; color: var(--text-muted); }
-    .comments-empty { margin: 0; color: var(--text-muted); font-size: 0.88rem; }
-    .comment-form { display: flex; align-items: center; gap: 0.5rem; }
-    .comment-input { flex: 1; min-width: 0; border-radius: var(--radius-full); padding: 0.45rem 0.85rem; font-size: 0.9rem; }
-    .feed-pagination { display: flex; justify-content: center; padding: 0.5rem 0 1rem; }
-    @media (max-width: 479px) { .composer-card, .post-card { padding: 0.85rem; } .comment-form { flex-wrap: wrap; } }
+    :host { display: block; min-width: 0; }
+    .composer-row { align-items: flex-start; }
+    .owner-menu { margin-top: 12px; justify-content: flex-end; }
+    .edit-box { margin-top: 14px; }
+    .comments-section { margin-top: 6px; }
+    .comment-list { display: flex; flex-direction: column; gap: 10px; margin-bottom: 12px; }
+    .comment-item { align-items: flex-start; }
+    .comment-form { margin-top: 8px; }
+    .pagination-row { display: flex; justify-content: center; padding: 8px 0 16px; }
   `]
 })
 export class FeedComponent implements OnInit, AfterViewInit, OnDestroy {
@@ -367,9 +301,17 @@ export class FeedComponent implements OnInit, AfterViewInit, OnDestroy {
   readonly submitting = signal(false);
   readonly savingEdit = signal(false);
   readonly editingPostId = signal<string | null>(null);
+  readonly ownerMenuPostId = signal<string | null>(null);
   readonly deletingPostId = signal<string | null>(null);
   readonly likingPostId = signal<string | null>(null);
   readonly errorMessage = signal<string | null>(null);
+  readonly composerExpanded = signal(false);
+
+  readonly expandedPostIds = signal<Record<string, boolean>>({});
+  readonly commentsByPostId = signal<Record<string, CommentResponse[]>>({});
+  readonly loadingCommentsPostId = signal<string | null>(null);
+  readonly submittingCommentPostId = signal<string | null>(null);
+  readonly commentDrafts = signal<Record<string, string>>({});
 
   newContent = '';
   newAudience: PostAudience = 'Public';
@@ -381,7 +323,7 @@ export class FeedComponent implements OnInit, AfterViewInit, OnDestroy {
       case 'Friends':
         return 'Friends';
       case 'OnlyMe':
-        return 'Only Me';
+        return 'Only me';
       default:
         return 'Public';
     }
@@ -397,6 +339,10 @@ export class FeedComponent implements OnInit, AfterViewInit, OnDestroy {
 
   ngOnDestroy(): void {
     this.observer?.disconnect();
+  }
+
+  toggleOwnerMenu(postId: string): void {
+    this.ownerMenuPostId.update((cur) => (cur === postId ? null : postId));
   }
 
   private observeSentinel(): void {
@@ -484,6 +430,7 @@ export class FeedComponent implements OnInit, AfterViewInit, OnDestroy {
         this.posts.update((current) => [created, ...current]);
         this.newContent = '';
         this.newAudience = 'Public';
+        this.composerExpanded.set(false);
         this.submitting.set(false);
       },
       error: (err) => {
@@ -494,6 +441,7 @@ export class FeedComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   startEdit(post: PostResponse): void {
+    this.ownerMenuPostId.set(null);
     this.editingPostId.set(post.id);
     this.editContent = post.content;
     this.editAudience = post.audience ?? 'Public';
@@ -532,6 +480,7 @@ export class FeedComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   deletePost(postId: string): void {
+    this.ownerMenuPostId.set(null);
     this.deletingPostId.set(postId);
     this.errorMessage.set(null);
 
@@ -582,14 +531,16 @@ export class FeedComponent implements OnInit, AfterViewInit, OnDestroy {
     return currentUser !== null && currentUser.id === post.authorId;
   }
 
-  readonly expandedPostIds = signal<Record<string, boolean>>({});
-  readonly commentsByPostId = signal<Record<string, CommentResponse[]>>({});
-  readonly loadingCommentsPostId = signal<string | null>(null);
-  readonly submittingCommentPostId = signal<string | null>(null);
-  readonly commentDrafts = signal<Record<string, string>>({});
-
   isCommentsExpanded(postId: string): boolean {
     return !!this.expandedPostIds()[postId];
+  }
+
+  postComments(postId: string): CommentResponse[] {
+    return this.commentsByPostId()[postId] ?? [];
+  }
+
+  commentDraft(postId: string): string {
+    return this.commentDrafts()[postId] ?? '';
   }
 
   toggleComments(postId: string): void {

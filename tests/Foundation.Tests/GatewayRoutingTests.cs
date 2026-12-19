@@ -109,6 +109,19 @@ public sealed class GatewayRoutingTests : IAsyncLifetime
         Assert.Equal(1, postSearch.Page);
     }
 
+    [Fact]
+    public async Task GatewayRoutes_ForwardNotificationsToSocialService()
+    {
+        using var client = _gatewayFactory!.CreateClient();
+
+        // Must route through ApiGateway to SocialService (401 Unauthorized, NOT 404 Not Found)
+        var unauthList = await client.GetAsync("/api/notifications");
+        Assert.Equal(HttpStatusCode.Unauthorized, unauthList.StatusCode);
+
+        var unauthRead = await client.PostAsJsonAsync($"/api/notifications/{Guid.NewGuid()}/read", new { });
+        Assert.Equal(HttpStatusCode.Unauthorized, unauthRead.StatusCode);
+    }
+
     private sealed class InMemoryForwarderHttpClientFactory(
         HttpMessageHandler identityHandler,
         HttpMessageHandler socialHandler) : IForwarderHttpClientFactory

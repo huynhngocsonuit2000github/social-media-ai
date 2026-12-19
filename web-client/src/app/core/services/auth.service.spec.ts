@@ -53,4 +53,21 @@ describe('AuthService', () => {
     expect(service.isAuthenticated()).toBe(false);
     expect(service.currentUser()).toBeNull();
   });
+
+  it('rejects and clears expired JWT tokens from storage', () => {
+    const header = btoa(JSON.stringify({ alg: 'HS256', typ: 'JWT' }));
+    const expiredPayload = btoa(JSON.stringify({ sub: 'u1', exp: Math.floor(Date.now() / 1000) - 60 }));
+    const expiredJwt = `${header}.${expiredPayload}.sig`;
+
+    localStorage.setItem('social_media_access_token', expiredJwt);
+    localStorage.setItem('social_media_current_user', JSON.stringify({ id: 'u1', username: 'alice' }));
+
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+    const freshService = TestBed.inject(AuthService);
+
+    expect(freshService.isAuthenticated()).toBe(false);
+    expect(freshService.token()).toBeNull();
+    expect(localStorage.getItem('social_media_access_token')).toBeNull();
+  });
 });
