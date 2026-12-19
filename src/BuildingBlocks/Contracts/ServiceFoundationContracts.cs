@@ -175,7 +175,9 @@ public sealed record PostLikeResponse(
 /// </summary>
 public sealed record FeedResponse(
     IReadOnlyList<PostResponse> Posts,
-    int TotalCount);
+    int TotalCount,
+    string? NextCursor = null,
+    bool HasMore = false);
 
 /// <summary>
 /// Request payload to create a comment on a post.

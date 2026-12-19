@@ -97,4 +97,25 @@ describe('PostService', () => {
     const unlikeReq = httpMock.expectOne((r) => r.url.endsWith('/posts/p1/like') && r.method === 'DELETE');
     unlikeReq.flush({ postId: 'p1', likeCount: 0, isLikedByCurrentUser: false });
   });
+
+  it('passes cursor query parameter when loading next feed page', () => {
+    service.getFeed(10, 0, undefined, 'cursor-123').subscribe((res) => {
+      expect(res.hasMore).toBe(false);
+      expect(res.nextCursor).toBeNull();
+    });
+
+    const req = httpMock.expectOne(
+      (r) =>
+        r.url.endsWith('/posts') &&
+        r.params.get('limit') === '10' &&
+        r.params.get('cursor') === 'cursor-123'
+    );
+    expect(req.request.method).toBe('GET');
+    req.flush({
+      totalCount: 1,
+      posts: [],
+      nextCursor: null,
+      hasMore: false
+    });
+  });
 });

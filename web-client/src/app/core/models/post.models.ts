@@ -24,6 +24,8 @@ export interface PostLikeResponse {
 export interface FeedResponse {
   posts: PostResponse[];
   totalCount: number;
+  nextCursor?: string | null;
+  hasMore?: boolean;
 }
 
 export interface CreatePostRequest {
