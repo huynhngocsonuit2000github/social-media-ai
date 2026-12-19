@@ -206,18 +206,7 @@ import { SkeletonComponent } from '../../shared/components/skeleton/skeleton.com
                     </button>
                   </form>
                 }
-                @if (hasMore()) {
-        <div #scrollSentinel class="feed-pagination">
-          @if (loadingMore()) {
-            <app-skeleton variant="post" [count]="1" />
-          } @else {
-            <button type="button" class="btn-secondary" (click)="loadMore()">
-              Load more posts
-            </button>
-          }
-        </div>
-      }
-    </section>
+              </section>
             }
           </article>
         }
