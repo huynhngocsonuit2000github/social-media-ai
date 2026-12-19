@@ -18,13 +18,17 @@ export class PostService {
   private readonly http = inject(HttpClient);
   private readonly apiBaseUrl = environment.apiBaseUrl;
 
-  getFeed(limit = 50, offset = 0, authorId?: string): Observable<FeedResponse> {
+  getFeed(limit = 50, offset = 0, authorId?: string, cursor?: string): Observable<FeedResponse> {
     let params = new HttpParams()
       .set('limit', limit)
       .set('offset', offset);
 
     if (authorId) {
       params = params.set('authorId', authorId);
+    }
+
+    if (cursor) {
+      params = params.set('cursor', cursor);
     }
 
     return this.http.get<FeedResponse>(`${this.apiBaseUrl}/posts`, { params });
