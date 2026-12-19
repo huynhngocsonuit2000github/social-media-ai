@@ -96,6 +96,40 @@ app.MapGet("/api/social/me", (ClaimsPrincipal principal) =>
     return identity is null ? Results.Unauthorized() : Results.Ok(identity);
 }).RequireAuthorization();
 
+app.MapPost("/api/social/internal/notifications/friend", async (
+    CreateFriendNotificationRequest request,
+    SocialDbContext dbContext,
+    CancellationToken ct) =>
+{
+    if (request.RecipientUserId == Guid.Empty || request.ActorUserId == Guid.Empty || string.IsNullOrWhiteSpace(request.Type))
+    {
+        return Results.BadRequest(new ApiErrorResponse(
+            "invalid_notification",
+            "RecipientUserId, ActorUserId, and Type are required.",
+            DateTimeOffset.UtcNow));
+    }
+
+    var notification = new NotificationEntity
+    {
+        Id = Guid.NewGuid(),
+        RecipientUserId = request.RecipientUserId,
+        ActorUserId = request.ActorUserId,
+        ActorUsername = request.ActorUsername,
+        ActorDisplayName = request.ActorDisplayName,
+        PostId = null,
+        CommentId = null,
+        Type = request.Type,
+        Message = request.Message,
+        IsRead = false,
+        CreatedAtUtc = DateTimeOffset.UtcNow
+    };
+
+    dbContext.Notifications.Add(notification);
+    await dbContext.SaveChangesAsync(ct);
+
+    return Results.Created($"/api/notifications/{notification.Id}", ToNotificationResponse(notification));
+});
+
 app.MapGet("/api/posts", async (ClaimsPrincipal principal, SocialDbContext dbContext, int? limit, int? offset, Guid? authorId, CancellationToken ct) =>
 {
     var normalizedLimit = Math.Clamp(limit ?? 50, 1, 100);
@@ -617,6 +651,15 @@ static async Task InitializeDatabaseSafelyAsync(WebApplication app)
     try
     {
         await dbContext.Database.EnsureCreatedAsync();
+
+        if (dbContext.Database.IsNpgsql())
+        {
+            await dbContext.Database.ExecuteSqlRawAsync(
+                """
+                ALTER TABLE social.notifications ALTER COLUMN "PostId" DROP NOT NULL;
+                ALTER TABLE social.notifications ALTER COLUMN "CommentId" DROP NOT NULL;
+                """);
+        }
 
         var existing = await dbContext.ServiceStateRecords.FirstOrDefaultAsync();
         var now = DateTimeOffset.UtcNow;

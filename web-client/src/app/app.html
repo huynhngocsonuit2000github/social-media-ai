@@ -40,6 +40,9 @@
           News Feed
         </a>
         @if (authService.isAuthenticated()) {
+          <a routerLink="/friends" routerLinkActive="active" class="rail-link">
+            Friends
+          </a>
           <a routerLink="/notifications" routerLinkActive="active" class="rail-link">
             Notifications
           </a>

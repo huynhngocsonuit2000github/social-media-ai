@@ -6,6 +6,7 @@ public sealed class IdentityDbContext(DbContextOptions<IdentityDbContext> option
 {
     public DbSet<IdentityServiceState> ServiceStateRecords => Set<IdentityServiceState>();
     public DbSet<UserAccount> Users => Set<UserAccount>();
+    public DbSet<FriendshipEntity> Friendships => Set<FriendshipEntity>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -40,6 +41,24 @@ public sealed class IdentityDbContext(DbContextOptions<IdentityDbContext> option
             entity.HasIndex(x => x.NormalizedUsername).IsUnique();
             entity.HasIndex(x => x.NormalizedEmail).IsUnique();
         });
+
+        modelBuilder.Entity<FriendshipEntity>(entity =>
+        {
+            entity.ToTable("friendships", "identity");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.LowUserId).IsRequired();
+            entity.Property(x => x.HighUserId).IsRequired();
+            entity.Property(x => x.RequesterId).IsRequired();
+            entity.Property(x => x.RecipientId).IsRequired();
+            entity.Property(x => x.Status).HasMaxLength(32).IsRequired();
+            entity.Property(x => x.CreatedAtUtc).IsRequired();
+            entity.Property(x => x.UpdatedAtUtc).IsRequired();
+
+            entity.HasIndex(x => new { x.LowUserId, x.HighUserId }).IsUnique();
+            entity.HasIndex(x => x.RequesterId);
+            entity.HasIndex(x => x.RecipientId);
+            entity.HasIndex(x => x.Status);
+        });
     }
 }
 
@@ -66,4 +85,17 @@ public sealed class UserAccount
     public string? Bio { get; set; }
     public DateTimeOffset CreatedAtUtc { get; set; }
     public DateTimeOffset UpdatedAtUtc { get; set; }
+}
+
+public sealed class FriendshipEntity
+{
+    public Guid Id { get; set; }
+    public Guid LowUserId { get; set; }
+    public Guid HighUserId { get; set; }
+    public Guid RequesterId { get; set; }
+    public Guid RecipientId { get; set; }
+    public string Status { get; set; } = string.Empty;
+    public DateTimeOffset CreatedAtUtc { get; set; }
+    public DateTimeOffset UpdatedAtUtc { get; set; }
+    public DateTimeOffset? AcceptedAtUtc { get; set; }
 }

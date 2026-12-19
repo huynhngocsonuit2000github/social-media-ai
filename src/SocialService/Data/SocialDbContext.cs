@@ -65,8 +65,8 @@ public sealed class SocialDbContext(DbContextOptions<SocialDbContext> options) :
             entity.Property(x => x.ActorUserId).IsRequired();
             entity.Property(x => x.ActorUsername).HasMaxLength(64).IsRequired();
             entity.Property(x => x.ActorDisplayName).HasMaxLength(120).IsRequired();
-            entity.Property(x => x.PostId).IsRequired();
-            entity.Property(x => x.CommentId).IsRequired();
+            entity.Property(x => x.PostId);
+            entity.Property(x => x.CommentId);
             entity.Property(x => x.Type).HasMaxLength(32).IsRequired();
             entity.Property(x => x.Message).HasMaxLength(500).IsRequired();
             entity.Property(x => x.IsRead).IsRequired();
@@ -77,6 +77,7 @@ public sealed class SocialDbContext(DbContextOptions<SocialDbContext> options) :
             entity.HasOne<PostEntity>()
                 .WithMany()
                 .HasForeignKey(x => x.PostId)
+                .IsRequired(false)
                 .OnDelete(DeleteBehavior.Cascade);
         });
 
@@ -135,8 +136,8 @@ public sealed class NotificationEntity
     public Guid ActorUserId { get; set; }
     public string ActorUsername { get; set; } = string.Empty;
     public string ActorDisplayName { get; set; } = string.Empty;
-    public Guid PostId { get; set; }
-    public Guid CommentId { get; set; }
+    public Guid? PostId { get; set; }
+    public Guid? CommentId { get; set; }
     public string Type { get; set; } = string.Empty;
     public string Message { get; set; } = string.Empty;
     public bool IsRead { get; set; }

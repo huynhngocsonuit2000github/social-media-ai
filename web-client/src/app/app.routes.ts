@@ -5,6 +5,7 @@ import { LoginComponent } from './features/auth/login.component';
 import { RegisterComponent } from './features/auth/register.component';
 import { DashboardComponent } from './features/dashboard/dashboard.component';
 import { FeedComponent } from './features/feed/feed.component';
+import { FriendsComponent } from './features/friends/friends.component';
 import { NotificationsComponent } from './features/notifications/notifications.component';
 import { ProfileComponent } from './features/profile/profile.component';
 
@@ -39,6 +40,12 @@ export const routes: Routes = [
     component: NotificationsComponent,
     canActivate: [authGuard],
     title: 'Notifications | Social Media'
+  },
+  {
+    path: 'friends',
+    component: FriendsComponent,
+    canActivate: [authGuard],
+    title: 'Friends | Social Media'
   },
   {
     path: 'profile',

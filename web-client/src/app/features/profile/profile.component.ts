@@ -3,8 +3,10 @@ import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { UserProfile } from '../../core/models/auth.models';
+import { FriendshipStatus } from '../../core/models/friend.models';
 import { PostResponse } from '../../core/models/post.models';
 import { AuthService } from '../../core/services/auth.service';
+import { FriendService } from '../../core/services/friend.service';
 import { PostService } from '../../core/services/post.service';
 
 @Component({
@@ -49,6 +51,34 @@ import { PostService } from '../../core/services/post.service';
 
             @if (isOwnProfile()) {
               <button type="button" class="logout-btn" (click)="logout()">Log Out</button>
+            } @else if (authService.isAuthenticated()) {
+              <div class="friend-actions">
+                @switch (friendshipStatus()) {
+                  @case ('None') {
+                    <button type="button" class="friend-btn-primary" [disabled]="friendBusy()" (click)="sendFriendRequest(user.id)">
+                      Add Friend
+                    </button>
+                  }
+                  @case ('PendingOutgoing') {
+                    <button type="button" class="logout-btn" [disabled]="friendBusy()" (click)="cancelFriendRequest(user.id)">
+                      Cancel Request
+                    </button>
+                  }
+                  @case ('PendingIncoming') {
+                    <button type="button" class="friend-btn-primary" [disabled]="friendBusy()" (click)="acceptFriendRequest(user.id)">
+                      Accept
+                    </button>
+                    <button type="button" class="logout-btn" [disabled]="friendBusy()" (click)="rejectFriendRequest(user.id)">
+                      Reject
+                    </button>
+                  }
+                  @case ('Accepted') {
+                    <button type="button" class="logout-btn" [disabled]="friendBusy()" (click)="unfriendUser(user.id)">
+                      Unfriend
+                    </button>
+                  }
+                }
+              </div>
             }
           </div>
 
@@ -295,6 +325,7 @@ import { PostService } from '../../core/services/post.service';
 })
 export class ProfileComponent implements OnInit {
   readonly authService = inject(AuthService);
+  private readonly friendService = inject(FriendService);
   private readonly postService = inject(PostService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
@@ -313,6 +344,8 @@ export class ProfileComponent implements OnInit {
   readonly saving = signal(false);
   readonly statusMessage = signal<string | null>(null);
   readonly errorMessage = signal<string | null>(null);
+  readonly friendshipStatus = signal<FriendshipStatus>('None');
+  readonly friendBusy = signal(false);
 
   readonly isOwnProfile = computed(() => {
     const profile = this.profileUser();
@@ -328,6 +361,12 @@ export class ProfileComponent implements OnInit {
       this.profileError.set(null);
 
       if (routeUserId && routeUserId !== this.authService.currentUser()?.id) {
+        if (this.authService.isAuthenticated()) {
+          this.friendService.getStatus(routeUserId).subscribe({
+            next: (res) => this.friendshipStatus.set(res.status),
+            error: () => this.friendshipStatus.set('None')
+          });
+        }
         this.loadOtherUserProfile(routeUserId);
       } else {
         this.loadOwnProfile();
@@ -420,6 +459,61 @@ export class ProfileComponent implements OnInit {
           this.errorMessage.set(err?.error?.message ?? 'Failed to update profile.');
         }
       });
+  }
+
+  sendFriendRequest(targetUserId: string): void {
+    this.friendBusy.set(true);
+    this.friendService.sendRequest(targetUserId).subscribe({
+      next: (res) => {
+        this.friendshipStatus.set(res.status);
+        this.friendBusy.set(false);
+      },
+      error: () => this.friendBusy.set(false)
+    });
+  }
+
+  acceptFriendRequest(targetUserId: string): void {
+    this.friendBusy.set(true);
+    this.friendService.acceptRequest(targetUserId).subscribe({
+      next: (res) => {
+        this.friendshipStatus.set(res.status);
+        this.friendBusy.set(false);
+      },
+      error: () => this.friendBusy.set(false)
+    });
+  }
+
+  rejectFriendRequest(targetUserId: string): void {
+    this.friendBusy.set(true);
+    this.friendService.rejectRequest(targetUserId).subscribe({
+      next: (res) => {
+        this.friendshipStatus.set(res.status);
+        this.friendBusy.set(false);
+      },
+      error: () => this.friendBusy.set(false)
+    });
+  }
+
+  cancelFriendRequest(targetUserId: string): void {
+    this.friendBusy.set(true);
+    this.friendService.cancelRequest(targetUserId).subscribe({
+      next: (res) => {
+        this.friendshipStatus.set(res.status);
+        this.friendBusy.set(false);
+      },
+      error: () => this.friendBusy.set(false)
+    });
+  }
+
+  unfriendUser(targetUserId: string): void {
+    this.friendBusy.set(true);
+    this.friendService.unfriend(targetUserId).subscribe({
+      next: (res) => {
+        this.friendshipStatus.set(res.status);
+        this.friendBusy.set(false);
+      },
+      error: () => this.friendBusy.set(false)
+    });
   }
 
   logout(): void {

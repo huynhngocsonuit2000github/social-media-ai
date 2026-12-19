@@ -195,8 +195,8 @@ public sealed record NotificationResponse(
     Guid ActorUserId,
     string ActorUsername,
     string ActorDisplayName,
-    Guid PostId,
-    Guid CommentId,
+    Guid? PostId,
+    Guid? CommentId,
     string Type,
     string Message,
     bool IsRead,
@@ -209,3 +209,64 @@ public sealed record NotificationListResponse(
     IReadOnlyList<NotificationResponse> Notifications,
     int TotalCount,
     int UnreadCount);
+
+/// <summary>
+/// Internal request payload for creating a persistent friend notification in SocialService.
+/// </summary>
+public sealed record CreateFriendNotificationRequest(
+    Guid RecipientUserId,
+    Guid ActorUserId,
+    string ActorUsername,
+    string ActorDisplayName,
+    string Type,
+    string Message);
+
+/// <summary>
+/// Friendship status values between two users.
+/// </summary>
+public static class FriendshipStatus
+{
+    public const string None = "None";
+    public const string PendingOutgoing = "PendingOutgoing";
+    public const string PendingIncoming = "PendingIncoming";
+    public const string Accepted = "Accepted";
+}
+
+/// <summary>
+/// Summary of a friend or pending friend request user.
+/// </summary>
+public sealed record FriendUserResponse(
+    Guid FriendshipId,
+    Guid UserId,
+    string Username,
+    string DisplayName,
+    string? AvatarUrl,
+    string Status,
+    DateTimeOffset CreatedAtUtc,
+    DateTimeOffset? AcceptedAtUtc = null);
+
+/// <summary>
+/// Response payload for a friendship state transition or status check.
+/// </summary>
+public sealed record FriendshipStatusResponse(
+    Guid TargetUserId,
+    string Status,
+    Guid? FriendshipId = null,
+    DateTimeOffset? CreatedAtUtc = null,
+    DateTimeOffset? AcceptedAtUtc = null);
+
+/// <summary>
+/// List of accepted friends for the authenticated user.
+/// </summary>
+public sealed record FriendListResponse(
+    IReadOnlyList<FriendUserResponse> Friends,
+    int TotalCount);
+
+/// <summary>
+/// Incoming and outgoing pending friend requests for the authenticated user.
+/// </summary>
+public sealed record PendingFriendRequestsResponse(
+    IReadOnlyList<FriendUserResponse> Incoming,
+    IReadOnlyList<FriendUserResponse> Outgoing,
+    int IncomingCount,
+    int OutgoingCount);
