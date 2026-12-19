@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using SocialMedia.Contracts;
 
 namespace SocialService.Data;
 
@@ -32,6 +33,11 @@ public sealed class SocialDbContext(DbContextOptions<SocialDbContext> options) :
             entity.Property(x => x.AuthorUsername).HasMaxLength(64).IsRequired();
             entity.Property(x => x.AuthorDisplayName).HasMaxLength(120).IsRequired();
             entity.Property(x => x.Content).HasMaxLength(2000).IsRequired();
+            entity.Property(x => x.Audience)
+                .HasConversion<string>()
+                .HasMaxLength(32)
+                .IsRequired()
+                .HasDefaultValue(PostAudience.Public);
             entity.Property(x => x.CreatedAtUtc).IsRequired();
             entity.Property(x => x.UpdatedAtUtc).IsRequired();
             entity.HasIndex(x => x.CreatedAtUtc);
@@ -114,6 +120,7 @@ public sealed class PostEntity
     public string AuthorUsername { get; set; } = string.Empty;
     public string AuthorDisplayName { get; set; } = string.Empty;
     public string Content { get; set; } = string.Empty;
+    public PostAudience Audience { get; set; } = PostAudience.Public;
     public DateTimeOffset CreatedAtUtc { get; set; }
     public DateTimeOffset UpdatedAtUtc { get; set; }
 }
@@ -126,6 +133,7 @@ public sealed class CommentEntity
     public string AuthorUsername { get; set; } = string.Empty;
     public string AuthorDisplayName { get; set; } = string.Empty;
     public string Content { get; set; } = string.Empty;
+    public PostAudience Audience { get; set; } = PostAudience.Public;
     public DateTimeOffset CreatedAtUtc { get; set; }
 }
 

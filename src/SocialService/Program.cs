@@ -62,6 +62,17 @@ builder.Services
 
 builder.Services.AddAuthorization();
 
+builder.Services.AddHttpClient("IdentityService", (serviceProvider, client) =>
+{
+    var configuration = serviceProvider.GetRequiredService<IConfiguration>();
+    var baseUrl = configuration["IdentityService:BaseUrl"];
+    if (!string.IsNullOrWhiteSpace(baseUrl) && Uri.TryCreate(baseUrl, UriKind.Absolute, out var uri))
+    {
+        client.BaseAddress = uri;
+    }
+    client.Timeout = TimeSpan.FromSeconds(5);
+});
+
 builder.Services
     .AddHealthChecks()
     .AddCheck("self", () => HealthCheckResult.Healthy(), tags: ["live"])
@@ -130,7 +141,16 @@ app.MapPost("/api/social/internal/notifications/friend", async (
     return Results.Created($"/api/notifications/{notification.Id}", ToNotificationResponse(notification));
 });
 
-app.MapGet("/api/posts", async (ClaimsPrincipal principal, SocialDbContext dbContext, int? limit, int? offset, Guid? authorId, CancellationToken ct) =>
+app.MapGet("/api/posts", async (
+    ClaimsPrincipal principal,
+    HttpRequest httpRequest,
+    IHttpClientFactory httpClientFactory,
+    ILoggerFactory loggerFactory,
+    SocialDbContext dbContext,
+    int? limit,
+    int? offset,
+    Guid? authorId,
+    CancellationToken ct) =>
 {
     var normalizedLimit = Math.Clamp(limit ?? 50, 1, 100);
     var normalizedOffset = Math.Max(offset ?? 0, 0);
@@ -140,6 +160,20 @@ app.MapGet("/api/posts", async (ClaimsPrincipal principal, SocialDbContext dbCon
     if (authorId.HasValue)
     {
         query = query.Where(p => p.AuthorId == authorId.Value);
+    }
+
+    if (currentUserId is null)
+    {
+        query = query.Where(p => p.Audience == PostAudience.Public);
+    }
+    else
+    {
+        var logger = loggerFactory.CreateLogger("PostAuthorization");
+        var friendIds = await GetFriendIdsAsync(httpRequest, httpClientFactory, logger, ct);
+        query = query.Where(p =>
+            p.Audience == PostAudience.Public ||
+            p.AuthorId == currentUserId.Value ||
+            (p.Audience == PostAudience.Friends && friendIds.Contains(p.AuthorId)));
     }
 
     var totalCount = await query.CountAsync(ct);
@@ -189,7 +223,14 @@ app.MapGet("/api/posts", async (ClaimsPrincipal principal, SocialDbContext dbCon
     return Results.Ok(new FeedResponse(posts, totalCount));
 });
 
-app.MapGet("/api/posts/{id:guid}", async (Guid id, ClaimsPrincipal principal, SocialDbContext dbContext, CancellationToken ct) =>
+app.MapGet("/api/posts/{id:guid}", async (
+    Guid id,
+    ClaimsPrincipal principal,
+    HttpRequest httpRequest,
+    IHttpClientFactory httpClientFactory,
+    ILoggerFactory loggerFactory,
+    SocialDbContext dbContext,
+    CancellationToken ct) =>
 {
     var post = await dbContext.Posts
         .AsNoTracking()
@@ -200,8 +241,16 @@ app.MapGet("/api/posts/{id:guid}", async (Guid id, ClaimsPrincipal principal, So
         return Results.NotFound(new ApiErrorResponse("post_not_found", "Post was not found.", DateTimeOffset.UtcNow));
     }
 
-    var commentCount = await dbContext.Comments.CountAsync(c => c.PostId == id, ct);
     var currentUserId = ExtractUserIdentity(principal)?.UserId;
+    var logger = loggerFactory.CreateLogger("PostAuthorization");
+    if (!await CanAccessPostAsync(post, currentUserId, httpRequest, httpClientFactory, logger, ct))
+    {
+        return Results.Json(
+            new ApiErrorResponse("forbidden", "You do not have permission to view this post.", DateTimeOffset.UtcNow),
+            statusCode: StatusCodes.Status403Forbidden);
+    }
+
+    var commentCount = await dbContext.Comments.CountAsync(c => c.PostId == id, ct);
     var likeCount = await dbContext.PostLikes.AsNoTracking().CountAsync(l => l.PostId == id, ct);
     var isLiked = currentUserId is not null && await dbContext.PostLikes
         .AsNoTracking()
@@ -224,6 +273,11 @@ app.MapPost("/api/posts", async (CreatePostRequest request, ClaimsPrincipal prin
         return Results.BadRequest(new ApiErrorResponse("validation_error", validationError, DateTimeOffset.UtcNow));
     }
 
+    if (!Enum.IsDefined(request.Audience))
+    {
+        return Results.BadRequest(new ApiErrorResponse("validation_error", "Invalid post audience.", DateTimeOffset.UtcNow));
+    }
+
     var now = DateTimeOffset.UtcNow;
     var post = new PostEntity
     {
@@ -232,6 +286,7 @@ app.MapPost("/api/posts", async (CreatePostRequest request, ClaimsPrincipal prin
         AuthorUsername = identity.Username,
         AuthorDisplayName = identity.DisplayName,
         Content = request.Content.Trim(),
+        Audience = request.Audience,
         CreatedAtUtc = now,
         UpdatedAtUtc = now
     };
@@ -269,7 +324,16 @@ app.MapPut("/api/posts/{id:guid}", async (Guid id, UpdatePostRequest request, Cl
         return Results.BadRequest(new ApiErrorResponse("validation_error", validationError, DateTimeOffset.UtcNow));
     }
 
+    if (request.Audience.HasValue && !Enum.IsDefined(request.Audience.Value))
+    {
+        return Results.BadRequest(new ApiErrorResponse("validation_error", "Invalid post audience.", DateTimeOffset.UtcNow));
+    }
+
     post.Content = request.Content.Trim();
+    if (request.Audience.HasValue)
+    {
+        post.Audience = request.Audience.Value;
+    }
     post.UpdatedAtUtc = DateTimeOffset.UtcNow;
     await dbContext.SaveChangesAsync(ct);
 
@@ -319,12 +383,28 @@ app.MapDelete("/api/posts/{id:guid}", async (Guid id, ClaimsPrincipal principal,
     return Results.NoContent();
 }).RequireAuthorization();
 
-app.MapGet("/api/posts/{id:guid}/comments", async (Guid id, SocialDbContext dbContext, CancellationToken ct) =>
+app.MapGet("/api/posts/{id:guid}/comments", async (
+    Guid id,
+    ClaimsPrincipal principal,
+    HttpRequest httpRequest,
+    IHttpClientFactory httpClientFactory,
+    ILoggerFactory loggerFactory,
+    SocialDbContext dbContext,
+    CancellationToken ct) =>
 {
-    var postExists = await dbContext.Posts.AsNoTracking().AnyAsync(p => p.Id == id, ct);
-    if (!postExists)
+    var post = await dbContext.Posts.AsNoTracking().FirstOrDefaultAsync(p => p.Id == id, ct);
+    if (post is null)
     {
         return Results.NotFound(new ApiErrorResponse("post_not_found", "Post was not found.", DateTimeOffset.UtcNow));
+    }
+
+    var currentUserId = ExtractUserIdentity(principal)?.UserId;
+    var logger = loggerFactory.CreateLogger("PostAuthorization");
+    if (!await CanAccessPostAsync(post, currentUserId, httpRequest, httpClientFactory, logger, ct))
+    {
+        return Results.Json(
+            new ApiErrorResponse("forbidden", "You do not have permission to view comments on this post.", DateTimeOffset.UtcNow),
+            statusCode: StatusCodes.Status403Forbidden);
     }
 
     var commentEntities = await dbContext.Comments
@@ -342,6 +422,9 @@ app.MapPost("/api/posts/{id:guid}/comments", async (
     Guid id,
     CreateCommentRequest request,
     ClaimsPrincipal principal,
+    HttpRequest httpRequest,
+    IHttpClientFactory httpClientFactory,
+    ILoggerFactory loggerFactory,
     SocialDbContext dbContext,
     CancellationToken ct) =>
 {
@@ -355,6 +438,14 @@ app.MapPost("/api/posts/{id:guid}/comments", async (
     if (post is null)
     {
         return Results.NotFound(new ApiErrorResponse("post_not_found", "Post was not found.", DateTimeOffset.UtcNow));
+    }
+
+    var logger = loggerFactory.CreateLogger("PostAuthorization");
+    if (!await CanAccessPostAsync(post, identity.UserId, httpRequest, httpClientFactory, logger, ct))
+    {
+        return Results.Json(
+            new ApiErrorResponse("forbidden", "You do not have permission to comment on this post.", DateTimeOffset.UtcNow),
+            statusCode: StatusCodes.Status403Forbidden);
     }
 
     var validationError = ValidateCommentContent(request.Content);
@@ -452,7 +543,14 @@ app.MapPost("/api/notifications/{id:guid}/read", async (Guid id, ClaimsPrincipal
 
 var likeLocks = new ConcurrentDictionary<(Guid PostId, Guid UserId), SemaphoreSlim>();
 
-app.MapPost("/api/posts/{id:guid}/like", async (Guid id, ClaimsPrincipal principal, SocialDbContext dbContext, CancellationToken ct) =>
+app.MapPost("/api/posts/{id:guid}/like", async (
+    Guid id,
+    ClaimsPrincipal principal,
+    HttpRequest httpRequest,
+    IHttpClientFactory httpClientFactory,
+    ILoggerFactory loggerFactory,
+    SocialDbContext dbContext,
+    CancellationToken ct) =>
 {
     var identity = ExtractUserIdentity(principal);
     if (identity is null)
@@ -460,10 +558,18 @@ app.MapPost("/api/posts/{id:guid}/like", async (Guid id, ClaimsPrincipal princip
         return Results.Unauthorized();
     }
 
-    var postExists = await dbContext.Posts.AsNoTracking().AnyAsync(p => p.Id == id, ct);
-    if (!postExists)
+    var post = await dbContext.Posts.AsNoTracking().FirstOrDefaultAsync(p => p.Id == id, ct);
+    if (post is null)
     {
         return Results.NotFound(new ApiErrorResponse("post_not_found", "Post was not found.", DateTimeOffset.UtcNow));
+    }
+
+    var logger = loggerFactory.CreateLogger("PostAuthorization");
+    if (!await CanAccessPostAsync(post, identity.UserId, httpRequest, httpClientFactory, logger, ct))
+    {
+        return Results.Json(
+            new ApiErrorResponse("forbidden", "You do not have permission to like this post.", DateTimeOffset.UtcNow),
+            statusCode: StatusCodes.Status403Forbidden);
     }
 
     var likeLock = likeLocks.GetOrAdd((id, identity.UserId), _ => new SemaphoreSlim(1, 1));
@@ -505,7 +611,14 @@ app.MapPost("/api/posts/{id:guid}/like", async (Guid id, ClaimsPrincipal princip
     return Results.Ok(new PostLikeResponse(id, likeCount, true));
 }).RequireAuthorization();
 
-app.MapDelete("/api/posts/{id:guid}/like", async (Guid id, ClaimsPrincipal principal, SocialDbContext dbContext, CancellationToken ct) =>
+app.MapDelete("/api/posts/{id:guid}/like", async (
+    Guid id,
+    ClaimsPrincipal principal,
+    HttpRequest httpRequest,
+    IHttpClientFactory httpClientFactory,
+    ILoggerFactory loggerFactory,
+    SocialDbContext dbContext,
+    CancellationToken ct) =>
 {
     var identity = ExtractUserIdentity(principal);
     if (identity is null)
@@ -513,10 +626,18 @@ app.MapDelete("/api/posts/{id:guid}/like", async (Guid id, ClaimsPrincipal princ
         return Results.Unauthorized();
     }
 
-    var postExists = await dbContext.Posts.AsNoTracking().AnyAsync(p => p.Id == id, ct);
-    if (!postExists)
+    var post = await dbContext.Posts.AsNoTracking().FirstOrDefaultAsync(p => p.Id == id, ct);
+    if (post is null)
     {
         return Results.NotFound(new ApiErrorResponse("post_not_found", "Post was not found.", DateTimeOffset.UtcNow));
+    }
+
+    var logger = loggerFactory.CreateLogger("PostAuthorization");
+    if (!await CanAccessPostAsync(post, identity.UserId, httpRequest, httpClientFactory, logger, ct))
+    {
+        return Results.Json(
+            new ApiErrorResponse("forbidden", "You do not have permission to unlike this post.", DateTimeOffset.UtcNow),
+            statusCode: StatusCodes.Status403Forbidden);
     }
 
     var likeLock = likeLocks.GetOrAdd((id, identity.UserId), _ => new SemaphoreSlim(1, 1));
@@ -610,7 +731,8 @@ static PostResponse ToPostResponse(PostEntity post, int commentCount = 0, int li
         post.UpdatedAtUtc > post.CreatedAtUtc,
         commentCount,
         likeCount,
-        isLikedByCurrentUser);
+        isLikedByCurrentUser,
+        post.Audience);
 
 static CommentResponse ToCommentResponse(CommentEntity comment) =>
     new(
@@ -658,6 +780,7 @@ static async Task InitializeDatabaseSafelyAsync(WebApplication app)
                 """
                 ALTER TABLE social.notifications ALTER COLUMN "PostId" DROP NOT NULL;
                 ALTER TABLE social.notifications ALTER COLUMN "CommentId" DROP NOT NULL;
+                ALTER TABLE social.posts ADD COLUMN IF NOT EXISTS "Audience" character varying(32) NOT NULL DEFAULT 'Public';
                 """);
         }
 
@@ -756,6 +879,78 @@ static async Task<DatabaseHealthInfo> CheckDatabaseAsync(
             Provider: provider,
             DatabaseName: databaseName,
             Message: ex.Message);
+    }
+}
+
+static async Task<bool> CanAccessPostAsync(
+    PostEntity post,
+    Guid? currentUserId,
+    HttpRequest httpRequest,
+    IHttpClientFactory httpClientFactory,
+    ILogger logger,
+    CancellationToken ct)
+{
+    if (post.Audience == PostAudience.Public)
+    {
+        return true;
+    }
+
+    if (currentUserId is null)
+    {
+        return false;
+    }
+
+    if (post.AuthorId == currentUserId.Value)
+    {
+        return true;
+    }
+
+    if (post.Audience == PostAudience.OnlyMe)
+    {
+        return false;
+    }
+
+    var friendIds = await GetFriendIdsAsync(httpRequest, httpClientFactory, logger, ct);
+    return friendIds.Contains(post.AuthorId);
+}
+
+static async Task<HashSet<Guid>> GetFriendIdsAsync(
+    HttpRequest httpRequest,
+    IHttpClientFactory httpClientFactory,
+    ILogger logger,
+    CancellationToken ct)
+{
+    var authHeader = httpRequest.Headers.Authorization.FirstOrDefault();
+    if (string.IsNullOrWhiteSpace(authHeader))
+    {
+        return [];
+    }
+
+    var client = httpClientFactory.CreateClient("IdentityService");
+    if (client.BaseAddress is null)
+    {
+        logger.LogWarning("IdentityService:BaseUrl is not configured; failing closed for friend-restricted posts.");
+        return [];
+    }
+
+    try
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/api/friends");
+        request.Headers.TryAddWithoutValidation("Authorization", authHeader);
+        using var response = await client.SendAsync(request, ct);
+        if (!response.IsSuccessStatusCode)
+        {
+            logger.LogWarning("IdentityService /api/friends returned {StatusCode}; failing closed.", response.StatusCode);
+            return [];
+        }
+
+        var friendList = await response.Content.ReadFromJsonAsync<FriendListResponse>(cancellationToken: ct);
+        return friendList?.Friends.Select(f => f.UserId).ToHashSet() ?? [];
+    }
+    catch (Exception ex)
+    {
+        logger.LogWarning(ex, "Failed to query IdentityService /api/friends; failing closed.");
+        return [];
     }
 }
 

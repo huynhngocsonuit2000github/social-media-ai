@@ -1,3 +1,5 @@
+export type PostAudience = 'Public' | 'Friends' | 'OnlyMe';
+
 export interface PostResponse {
   id: string;
   authorId: string;
@@ -10,6 +12,7 @@ export interface PostResponse {
   commentCount: number;
   likeCount: number;
   isLikedByCurrentUser: boolean;
+  audience: PostAudience;
 }
 
 export interface PostLikeResponse {
@@ -25,10 +28,12 @@ export interface FeedResponse {
 
 export interface CreatePostRequest {
   content: string;
+  audience?: PostAudience;
 }
 
 export interface UpdatePostRequest {
   content: string;
+  audience?: PostAudience;
 }
 
 export interface CommentResponse {

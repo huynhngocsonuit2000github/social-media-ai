@@ -37,6 +37,7 @@ services:
       Jwt__Issuer: ${JWT_ISSUER:-social-media-identity}
       Jwt__Audience: ${JWT_AUDIENCE:-social-media-clients}
       Jwt__SigningKey: ${JWT_SIGNING_KEY}
+      IdentityService__BaseUrl: http://identity-service:8080
       SocialService__BaseUrl: http://social-service:8080
     depends_on:
       identity-db:
@@ -57,6 +58,7 @@ services:
       Jwt__Issuer: ${JWT_ISSUER:-social-media-identity}
       Jwt__Audience: ${JWT_AUDIENCE:-social-media-clients}
       Jwt__SigningKey: ${JWT_SIGNING_KEY}
+      IdentityService__BaseUrl: http://identity-service:8080
       SocialService__BaseUrl: http://social-service:8080
     depends_on:
       social-db:
