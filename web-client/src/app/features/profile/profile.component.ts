@@ -276,7 +276,8 @@ import { SkeletonComponent } from '../../shared/components/skeleton/skeleton.com
     .timeline-header { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; }
     .timeline-header h2 { margin: 0; font-size: 1.12rem; color: var(--text-primary); }
     .timeline-list { display: flex; flex-direction: column; gap: 0.85rem; }
-    .timeline-post { padding: 1rem 1.1rem; }
+    .timeline-post { padding: 1rem 1.1rem; transition: border-color 0.15s ease; }
+    .timeline-post:hover { border-color: var(--border-strong); }
     .edited-badge { color: var(--text-muted); }
     @media (max-width: 479px) { .cover-banner { height: 128px; } .profile-body, .edit-card { padding-left: 0.9rem; padding-right: 0.9rem; } .timeline-post { padding: 0.9rem; } }
     @media (min-width: 640px) { .form-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .full-span { grid-column: 1 / -1; } }

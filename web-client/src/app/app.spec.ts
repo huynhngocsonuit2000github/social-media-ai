@@ -60,8 +60,8 @@ describe('App', () => {
     const { fixture } = setup(false);
     const compiled = fixture.nativeElement as HTMLElement;
 
-    const primaryNav = compiled.querySelector('aside.left-rail nav.rail-nav:not(.secondary)');
-    const opsNav = compiled.querySelector('aside.left-rail nav[aria-label="Operational navigation"]');
+    const primaryNav = compiled.querySelector('aside.left-rail nav.rail-nav');
+    const opsNav = compiled.querySelector('aside.left-rail footer[aria-label="Operational navigation"]');
     const mobileNav = compiled.querySelector('nav.mobile-nav');
     const rightRail = compiled.querySelector('aside.right-rail');
 
@@ -76,18 +76,16 @@ describe('App', () => {
     expect(rightRail?.textContent).toContain('Join the conversation');
   });
 
-  it('should render authenticated top tabs, left/right rails, and mobile nav including Friends', () => {
+  it('should render single primary navigation, left/right rails, and mobile nav including Friends', () => {
     const { fixture, authStub, navigateSpy } = setup(true);
     const compiled = fixture.nativeElement as HTMLElement;
 
     const topTabs = compiled.querySelector('nav.top-tabs');
-    const primaryNav = compiled.querySelector('aside.left-rail nav.rail-nav:not(.secondary)');
+    const primaryNav = compiled.querySelector('aside.left-rail nav.rail-nav');
     const mobileNav = compiled.querySelector('nav.mobile-nav');
     const rightRail = compiled.querySelector('aside.right-rail');
 
-    expect(topTabs?.querySelector('a[aria-label="News Feed"]')).not.toBeNull();
-    expect(topTabs?.querySelector('a[aria-label="Friends"]')).not.toBeNull();
-    expect(topTabs?.querySelector('a[aria-label="Notifications"]')).not.toBeNull();
+    expect(topTabs).toBeNull();
     expect(primaryNav?.textContent).toContain('Friends');
     expect(primaryNav?.textContent).toContain('Notifications');
     expect(primaryNav?.textContent).toContain('Profile');
