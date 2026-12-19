@@ -28,4 +28,14 @@ describe('AvatarComponent', () => {
     expect(img).toBeTruthy();
     expect(img?.src).toContain('avatar.png');
   });
+
+  it('should apply xl size class for profile hero avatars', () => {
+    const fixture = TestBed.createComponent(AvatarComponent);
+    fixture.componentRef.setInput('name', 'Ada Lovelace');
+    fixture.componentRef.setInput('size', 'xl');
+    fixture.detectChanges();
+
+    const root = fixture.nativeElement.querySelector('.avatar-root') as HTMLElement;
+    expect(root.classList.contains('avatar-xl')).toBe(true);
+  });
 });

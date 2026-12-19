@@ -1,24 +1,60 @@
 <div class="app-shell">
   <header class="top-bar">
     <div class="top-bar-inner">
-      <a class="brand" routerLink="/feed">
-        <span class="brand-mark" aria-hidden="true">S</span>
-        <span>{{ appTitle }}</span>
-      </a>
+      <div class="top-left">
+        <a class="brand" routerLink="/feed">
+          <span class="brand-mark" aria-hidden="true">S</span>
+          <span class="brand-name">{{ appTitle }}</span>
+        </a>
 
-      <form class="top-search" (ngSubmit)="submitQuickSearch()" role="search" aria-label="Quick search">
-        <label for="top-search-input" class="sr-only">Search users and posts</label>
-        <input
-          id="top-search-input"
-          name="topSearch"
-          type="search"
-          maxlength="100"
-          class="top-search-input"
-          [(ngModel)]="searchQuery"
-          placeholder="Search people and posts..."
-          autocomplete="off"
-        />
-      </form>
+        <form class="top-search" (ngSubmit)="submitQuickSearch()" role="search" aria-label="Quick search">
+          <label for="top-search-input" class="sr-only">Search users and posts</label>
+          <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <circle cx="11" cy="11" r="7" />
+            <path d="M20 20l-3.5-3.5" stroke-linecap="round" />
+          </svg>
+          <input
+            id="top-search-input"
+            name="topSearch"
+            type="search"
+            maxlength="100"
+            class="top-search-input"
+            [(ngModel)]="searchQuery"
+            placeholder="Search people and posts..."
+            autocomplete="off"
+          />
+        </form>
+      </div>
+
+      <nav class="top-tabs" aria-label="Quick navigation">
+        <a routerLink="/feed" routerLinkActive="active" class="top-tab" aria-label="News Feed" title="News Feed">
+          <svg class="nav-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="M3 10.5L12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1v-9.5Z" stroke-linejoin="round" />
+          </svg>
+        </a>
+        @if (authService.isAuthenticated()) {
+          <a routerLink="/friends" routerLinkActive="active" class="top-tab" aria-label="Friends" title="Friends">
+            <svg class="nav-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <circle cx="9" cy="8" r="3.5" />
+              <path d="M2.5 19a6.5 6.5 0 0 1 13 0" stroke-linecap="round" />
+              <circle cx="17" cy="9" r="2.5" />
+              <path d="M16 14.5a5 5 0 0 1 5.5 4.5" stroke-linecap="round" />
+            </svg>
+          </a>
+          <a routerLink="/notifications" routerLinkActive="active" class="top-tab" aria-label="Notifications" title="Notifications">
+            <svg class="nav-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <path d="M18 16v-5a6 6 0 1 0-12 0v5l-2 2h16l-2-2Z" stroke-linejoin="round" />
+              <path d="M10 20a2 2 0 0 0 4 0" stroke-linecap="round" />
+            </svg>
+          </a>
+        }
+        <a routerLink="/search" routerLinkActive="active" class="top-tab" aria-label="Search" title="Search">
+          <svg class="nav-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <circle cx="11" cy="11" r="7" />
+            <path d="M20 20l-3.5-3.5" stroke-linecap="round" />
+          </svg>
+        </a>
+      </nav>
 
       <div class="top-actions">
         <button
@@ -28,7 +64,17 @@
           [attr.aria-label]="themeService.isDark() ? 'Switch to light theme' : 'Switch to dark theme'"
           [attr.aria-pressed]="themeService.isDark()"
         >
-          {{ themeService.isDark() ? 'Light' : 'Dark' }}
+          @if (themeService.isDark()) {
+            <svg class="action-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <circle cx="12" cy="12" r="4" />
+              <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" stroke-linecap="round" />
+            </svg>
+          } @else {
+            <svg class="action-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5Z" stroke-linejoin="round" />
+            </svg>
+          }
+          <span class="theme-label">{{ themeService.isDark() ? 'Light' : 'Dark' }}</span>
         </button>
 
         @if (authService.isAuthenticated()) {
@@ -38,6 +84,9 @@
               [name]="authService.currentUser()?.displayName || authService.currentUser()?.username || 'User'"
               size="sm"
             />
+            <span class="top-user-name">
+              {{ authService.currentUser()?.displayName || authService.currentUser()?.username }}
+            </span>
           </a>
           <button type="button" class="top-logout-btn" (click)="logout()">Log Out</button>
         } @else {
@@ -51,27 +100,68 @@
     <aside class="left-rail" aria-label="Primary navigation">
       <nav class="rail-nav">
         <a routerLink="/feed" routerLinkActive="active" class="rail-link">
-          News Feed
+          <span class="rail-icon" aria-hidden="true">
+            <svg class="nav-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M3 10.5L12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1v-9.5Z" stroke-linejoin="round" />
+            </svg>
+          </span>
+          <span>News Feed</span>
         </a>
         <a routerLink="/search" routerLinkActive="active" class="rail-link">
-          Search
+          <span class="rail-icon" aria-hidden="true">
+            <svg class="nav-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="11" cy="11" r="7" />
+              <path d="M20 20l-3.5-3.5" stroke-linecap="round" />
+            </svg>
+          </span>
+          <span>Search</span>
         </a>
         @if (authService.isAuthenticated()) {
           <a routerLink="/friends" routerLinkActive="active" class="rail-link">
-            Friends
+            <span class="rail-icon" aria-hidden="true">
+              <svg class="nav-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <circle cx="9" cy="8" r="3.5" />
+                <path d="M2.5 19a6.5 6.5 0 0 1 13 0" stroke-linecap="round" />
+                <circle cx="17" cy="9" r="2.5" />
+                <path d="M16 14.5a5 5 0 0 1 5.5 4.5" stroke-linecap="round" />
+              </svg>
+            </span>
+            <span>Friends</span>
           </a>
           <a routerLink="/notifications" routerLinkActive="active" class="rail-link">
-            Notifications
+            <span class="rail-icon" aria-hidden="true">
+              <svg class="nav-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M18 16v-5a6 6 0 1 0-12 0v5l-2 2h16l-2-2Z" stroke-linejoin="round" />
+                <path d="M10 20a2 2 0 0 0 4 0" stroke-linecap="round" />
+              </svg>
+            </span>
+            <span>Notifications</span>
           </a>
           <a routerLink="/profile" routerLinkActive="active" class="rail-link">
-            Profile
+            <app-avatar
+              [src]="authService.currentUser()?.avatarUrl"
+              [name]="authService.currentUser()?.displayName || authService.currentUser()?.username || 'User'"
+              size="sm"
+            />
+            <span>Profile</span>
           </a>
         } @else {
           <a routerLink="/login" routerLinkActive="active" class="rail-link">
-            Sign In
+            <span class="rail-icon" aria-hidden="true">
+              <svg class="nav-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4M10 17l5-5-5-5M15 12H3" stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+            </span>
+            <span>Sign In</span>
           </a>
           <a routerLink="/register" routerLinkActive="active" class="rail-link">
-            Register
+            <span class="rail-icon" aria-hidden="true">
+              <svg class="nav-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <circle cx="9" cy="8" r="3.5" />
+                <path d="M2.5 19a6.5 6.5 0 0 1 13 0M19 8v6M16 11h6" stroke-linecap="round" />
+              </svg>
+            </span>
+            <span>Register</span>
           </a>
         }
       </nav>
@@ -105,33 +195,93 @@
             <app-avatar [src]="user.avatarUrl" [name]="user.displayName || user.username" size="md" />
             <div class="rail-user-meta">
               <strong class="rail-user-name">{{ user.displayName || user.username }}</strong>
-              <span class="rail-user-handle">@{{ user.username }}</span>
+              <span class="rail-user-handle">&#64;{{ user.username }}</span>
             </div>
           </div>
-          <a routerLink="/profile" class="rail-card-action">Manage Profile</a>
+          <a routerLink="/profile" class="social-btn social-btn-secondary rail-full-btn">Manage Profile</a>
+        </section>
+
+        <section class="rail-card">
+          <h2 class="rail-card-heading">Shortcuts</h2>
+          <nav class="rail-shortcuts" aria-label="Quick shortcuts">
+            <a routerLink="/friends" class="shortcut-link">Friends &amp; Requests</a>
+            <a routerLink="/notifications" class="shortcut-link">Activity Alerts</a>
+            <a routerLink="/search" class="shortcut-link">Find People &amp; Posts</a>
+          </nav>
         </section>
       } @else {
         <section class="rail-card">
           <h2 class="rail-card-title">Join the conversation</h2>
-          <p class="rail-card-text">Sign in or create an account to publish posts and comment.</p>
+          <p class="rail-card-text">Sign in or create an account to share updates, connect with friends, and comment.</p>
           <div class="rail-card-links">
-            <a routerLink="/login" class="rail-btn primary">Sign In</a>
-            <a routerLink="/register" class="rail-btn secondary">Register</a>
+            <a routerLink="/login" class="social-btn social-btn-primary rail-btn">Sign In</a>
+            <a routerLink="/register" class="social-btn social-btn-secondary rail-btn">Register</a>
           </div>
+        </section>
+
+        <section class="rail-card">
+          <h2 class="rail-card-heading">Explore</h2>
+          <nav class="rail-shortcuts" aria-label="Guest shortcuts">
+            <a routerLink="/feed" class="shortcut-link">Public News Feed</a>
+            <a routerLink="/search" class="shortcut-link">Search Community</a>
+          </nav>
         </section>
       }
     </aside>
   </div>
 
   <nav class="mobile-nav" aria-label="Mobile navigation">
-    <a routerLink="/feed" routerLinkActive="active" class="mobile-link">Feed</a>
-    <a routerLink="/search" routerLinkActive="active" class="mobile-link">Search</a>
+    <a routerLink="/feed" routerLinkActive="active" class="mobile-link">
+      <svg class="mobile-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+        <path d="M3 10.5L12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1v-9.5Z" stroke-linejoin="round" />
+      </svg>
+      <span>Feed</span>
+    </a>
+    <a routerLink="/search" routerLinkActive="active" class="mobile-link">
+      <svg class="mobile-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+        <circle cx="11" cy="11" r="7" />
+        <path d="M20 20l-3.5-3.5" stroke-linecap="round" />
+      </svg>
+      <span>Search</span>
+    </a>
     @if (authService.isAuthenticated()) {
-      <a routerLink="/notifications" routerLinkActive="active" class="mobile-link">Alerts</a>
-      <a routerLink="/profile" routerLinkActive="active" class="mobile-link">Profile</a>
+      <a routerLink="/friends" routerLinkActive="active" class="mobile-link">
+        <svg class="mobile-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <circle cx="9" cy="8" r="3.5" />
+          <path d="M2.5 19a6.5 6.5 0 0 1 13 0" stroke-linecap="round" />
+          <circle cx="17" cy="9" r="2.5" />
+          <path d="M16 14.5a5 5 0 0 1 5.5 4.5" stroke-linecap="round" />
+        </svg>
+        <span>Friends</span>
+      </a>
+      <a routerLink="/notifications" routerLinkActive="active" class="mobile-link">
+        <svg class="mobile-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <path d="M18 16v-5a6 6 0 1 0-12 0v5l-2 2h16l-2-2Z" stroke-linejoin="round" />
+          <path d="M10 20a2 2 0 0 0 4 0" stroke-linecap="round" />
+        </svg>
+        <span>Alerts</span>
+      </a>
+      <a routerLink="/profile" routerLinkActive="active" class="mobile-link">
+        <svg class="mobile-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <circle cx="12" cy="8" r="3.5" />
+          <path d="M5 20a7 7 0 0 1 14 0" stroke-linecap="round" />
+        </svg>
+        <span>Profile</span>
+      </a>
     } @else {
-      <a routerLink="/login" routerLinkActive="active" class="mobile-link">Sign In</a>
-      <a routerLink="/register" routerLinkActive="active" class="mobile-link">Register</a>
+      <a routerLink="/login" routerLinkActive="active" class="mobile-link">
+        <svg class="mobile-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4M10 17l5-5-5-5M15 12H3" stroke-linecap="round" stroke-linejoin="round" />
+        </svg>
+        <span>Sign In</span>
+      </a>
+      <a routerLink="/register" routerLinkActive="active" class="mobile-link">
+        <svg class="mobile-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <circle cx="9" cy="8" r="3.5" />
+          <path d="M2.5 19a6.5 6.5 0 0 1 13 0M19 8v6M16 11h6" stroke-linecap="round" />
+        </svg>
+        <span>Register</span>
+      </a>
     }
   </nav>
 </div>

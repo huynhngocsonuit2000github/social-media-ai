@@ -22,35 +22,45 @@ import { SkeletonComponent } from '../../shared/components/skeleton/skeleton.com
     SkeletonComponent
   ],
   template: `
-    <section class="search-page">
-      <header class="search-header">
-        <h1>Search</h1>
-        <p class="subtitle">Find people and visible posts across the community.</p>
+    <section class="social-page search-page">
+      <header class="social-page-header search-header">
+        <div>
+          <h1>Search</h1>
+          <p class="social-subtitle">Find people and visible posts across the community.</p>
+        </div>
       </header>
 
-      <form class="search-form" (ngSubmit)="submitSearch()" role="search" aria-label="Search users and posts">
+      <form class="social-card search-form" (ngSubmit)="submitSearch()" role="search" aria-label="Search users and posts">
         <label for="search-query-input" class="sr-only">Search users and posts</label>
-        <input
-          id="search-query-input"
-          name="q"
-          type="search"
-          maxlength="100"
-          class="search-input"
-          [(ngModel)]="queryInput"
-          placeholder="Search people by name, username, bio or posts by keyword..."
-          autocomplete="off"
-        />
-        @if (queryInput) {
-          <button type="button" class="btn-secondary" (click)="clearSearch()">Clear</button>
-        }
-        <button type="submit" class="btn-primary">Search</button>
+        <div class="search-field">
+          <svg class="search-field-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <circle cx="11" cy="11" r="7" />
+            <path d="M20 20l-3.5-3.5" stroke-linecap="round" />
+          </svg>
+          <input
+            id="search-query-input"
+            name="q"
+            type="search"
+            maxlength="100"
+            class="social-input search-input"
+            [(ngModel)]="queryInput"
+            placeholder="Search people by name, username, bio or posts by keyword..."
+            autocomplete="off"
+          />
+        </div>
+        <div class="search-form-actions">
+          @if (queryInput) {
+            <button type="button" class="social-btn social-btn-secondary" (click)="clearSearch()">Clear</button>
+          }
+          <button type="submit" class="social-btn social-btn-primary">Search</button>
+        </div>
       </form>
 
       @if (validationError()) {
-        <div class="error-banner" role="alert">{{ validationError() }}</div>
+        <div class="social-banner social-banner-error" role="alert">{{ validationError() }}</div>
       }
 
-      <div class="tabs-bar" role="tablist" aria-label="Search result categories">
+      <div class="social-card tabs-bar" role="tablist" aria-label="Search result categories">
         <button
           type="button"
           role="tab"
@@ -63,7 +73,7 @@ import { SkeletonComponent } from '../../shared/components/skeleton/skeleton.com
         >
           <span>Users</span>
           @if (activeQuery()) {
-            <span class="tab-count">{{ usersTotalCount() }}</span>
+            <span class="social-badge" [class.social-badge-accent]="activeTab() === 'users'">{{ usersTotalCount() }}</span>
           }
         </button>
 
@@ -79,7 +89,7 @@ import { SkeletonComponent } from '../../shared/components/skeleton/skeleton.com
         >
           <span>Posts</span>
           @if (activeQuery()) {
-            <span class="tab-count">{{ postsTotalCount() }}</span>
+            <span class="social-badge" [class.social-badge-accent]="activeTab() === 'posts'">{{ postsTotalCount() }}</span>
           }
         </button>
       </div>
@@ -97,7 +107,7 @@ import { SkeletonComponent } from '../../shared/components/skeleton/skeleton.com
           class="results-panel"
         >
           @if (usersError()) {
-            <div class="error-banner" role="alert">{{ usersError() }}</div>
+            <div class="social-banner social-banner-error" role="alert">{{ usersError() }}</div>
           }
 
           @if (usersLoading()) {
@@ -110,7 +120,7 @@ import { SkeletonComponent } from '../../shared/components/skeleton/skeleton.com
           } @else {
             <ul class="user-list">
               @for (user of usersResults(); track user.id) {
-                <li class="result-card user-card">
+                <li class="social-card result-card user-card">
                   <a class="user-link" [routerLink]="['/users', user.id]">
                     <app-avatar
                       [src]="user.avatarUrl"
@@ -125,7 +135,9 @@ import { SkeletonComponent } from '../../shared/components/skeleton/skeleton.com
                       }
                     </div>
                   </a>
-                  <a class="profile-cta" [routerLink]="['/users', user.id]">View Profile</a>
+                  <a class="social-btn social-btn-secondary social-btn-sm" [routerLink]="['/users', user.id]">
+                    View Profile
+                  </a>
                 </li>
               }
             </ul>
@@ -134,7 +146,7 @@ import { SkeletonComponent } from '../../shared/components/skeleton/skeleton.com
               <nav class="pagination-bar" aria-label="Users pagination">
                 <button
                   type="button"
-                  class="btn-secondary"
+                  class="social-btn social-btn-secondary social-btn-sm"
                   [disabled]="usersPage() <= 1 || usersLoading()"
                   (click)="goToPage(usersPage() - 1)"
                 >
@@ -143,7 +155,7 @@ import { SkeletonComponent } from '../../shared/components/skeleton/skeleton.com
                 <span class="page-summary">Page {{ usersPage() }} of {{ usersTotalPages() }} ({{ usersTotalCount() }} {{ usersTotalCount() === 1 ? 'user' : 'users' }})</span>
                 <button
                   type="button"
-                  class="btn-secondary"
+                  class="social-btn social-btn-secondary social-btn-sm"
                   [disabled]="!usersHasMore() || usersLoading()"
                   (click)="goToPage(usersPage() + 1)"
                 >
@@ -161,7 +173,7 @@ import { SkeletonComponent } from '../../shared/components/skeleton/skeleton.com
           class="results-panel"
         >
           @if (postsError()) {
-            <div class="error-banner" role="alert">{{ postsError() }}</div>
+            <div class="social-banner social-banner-error" role="alert">{{ postsError() }}</div>
           }
 
           @if (postsLoading()) {
@@ -174,24 +186,33 @@ import { SkeletonComponent } from '../../shared/components/skeleton/skeleton.com
           } @else {
             <div class="post-list">
               @for (post of postsResults(); track post.id) {
-                <article class="result-card post-card">
-                  <header class="post-header">
-                    <a class="author-link" [routerLink]="['/users', post.authorId]">
-                      <strong>{{ post.authorDisplayName }}</strong>
-                      <span class="handle">&#64;{{ post.authorUsername }}</span>
-                    </a>
-                    <div class="post-meta">
-                      <time [attr.datetime]="post.createdAtUtc">
-                        {{ post.createdAtUtc | date: 'medium' }}
-                      </time>
-                      @if (post.isEdited) {
-                        <span>(edited)</span>
-                      }
-                      <span class="audience-badge">{{ formatAudience(post.audience) }}</span>
+                <article class="social-card result-card post-card">
+                  <header class="post-card-header">
+                    <div class="post-author-row">
+                      <a [routerLink]="['/users', post.authorId]" [attr.aria-label]="'View ' + (post.authorDisplayName || post.authorUsername) + ' profile'">
+                        <app-avatar [name]="post.authorDisplayName || post.authorUsername" size="md" />
+                      </a>
+                      <div class="post-author-info">
+                        <div class="post-author-name">
+                          <a class="post-author-link" [routerLink]="['/users', post.authorId]">
+                            {{ post.authorDisplayName }}
+                          </a>
+                          <span class="post-handle">&#64;{{ post.authorUsername }}</span>
+                        </div>
+                        <div class="post-meta-line">
+                          <time [attr.datetime]="post.createdAtUtc">
+                            {{ post.createdAtUtc | date: 'medium' }}
+                          </time>
+                          @if (post.isEdited) {
+                            <span>&middot; (edited)</span>
+                          }
+                          <span class="social-badge audience-badge">{{ formatAudience(post.audience) }}</span>
+                        </div>
+                      </div>
                     </div>
                   </header>
-                  <p class="post-content">{{ post.content }}</p>
-                  <footer class="post-footer">
+                  <p class="post-body-text post-content">{{ post.content }}</p>
+                  <footer class="post-stats-row">
                     <span>{{ post.likeCount }} {{ post.likeCount === 1 ? 'like' : 'likes' }}</span>
                     <span>{{ post.commentCount }} {{ post.commentCount === 1 ? 'comment' : 'comments' }}</span>
                   </footer>
@@ -203,7 +224,7 @@ import { SkeletonComponent } from '../../shared/components/skeleton/skeleton.com
               <nav class="pagination-bar" aria-label="Posts pagination">
                 <button
                   type="button"
-                  class="btn-secondary"
+                  class="social-btn social-btn-secondary social-btn-sm"
                   [disabled]="postsPage() <= 1 || postsLoading()"
                   (click)="goToPage(postsPage() - 1)"
                 >
@@ -212,7 +233,7 @@ import { SkeletonComponent } from '../../shared/components/skeleton/skeleton.com
                 <span class="page-summary">Page {{ postsPage() }} of {{ postsTotalPages() }} ({{ postsTotalCount() }} {{ postsTotalCount() === 1 ? 'post' : 'posts' }})</span>
                 <button
                   type="button"
-                  class="btn-secondary"
+                  class="social-btn social-btn-secondary social-btn-sm"
                   [disabled]="!postsHasMore() || postsLoading()"
                   (click)="goToPage(postsPage() + 1)"
                 >
@@ -226,225 +247,28 @@ import { SkeletonComponent } from '../../shared/components/skeleton/skeleton.com
     </section>
   `,
   styles: [`
-    .search-page {
-      display: flex;
-      flex-direction: column;
-      gap: 1rem;
-    }
-    .search-header h1 {
-      margin: 0;
-      font-size: 1.5rem;
-      color: var(--text-primary);
-    }
-    .subtitle {
-      margin: 0.25rem 0 0;
-      color: var(--text-secondary);
-      font-size: 0.94rem;
-    }
-    .search-form {
-      display: flex;
-      gap: 0.5rem;
-      flex-wrap: wrap;
-      background: var(--bg-surface);
-      border: 1px solid var(--border-color);
-      border-radius: var(--radius-md);
-      padding: 0.75rem;
-      box-shadow: var(--shadow-sm);
-    }
-    .search-input {
-      flex: 1 1 220px;
-      min-width: 0;
-      padding: 0.55rem 0.75rem;
-      border: 1px solid var(--border-strong);
-      border-radius: var(--radius-sm);
-      background: var(--bg-page);
-      color: var(--text-primary);
-    }
-    .btn-primary,
-    .btn-secondary {
-      padding: 0.5rem 0.95rem;
-      border-radius: var(--radius-sm);
-      font-weight: 600;
-      font-size: 0.9rem;
-      cursor: pointer;
-    }
-    .btn-primary {
-      background: var(--accent);
-      color: var(--accent-text);
-      border: 1px solid transparent;
-    }
-    .btn-secondary {
-      background: var(--bg-subtle);
-      color: var(--text-primary);
-      border: 1px solid var(--border-color);
-    }
-    .btn-primary:disabled,
-    .btn-secondary:disabled {
-      opacity: 0.55;
-      cursor: not-allowed;
-    }
-    .tabs-bar {
-      display: flex;
-      gap: 0.5rem;
-      border-bottom: 1px solid var(--border-color);
-      padding-bottom: 0.5rem;
-    }
-    .tab-btn {
-      display: inline-flex;
-      align-items: center;
-      gap: 0.45rem;
-      padding: 0.5rem 0.95rem;
-      border: 1px solid transparent;
-      border-radius: var(--radius-full);
-      background: transparent;
-      color: var(--text-secondary);
-      font-weight: 600;
-      cursor: pointer;
-    }
-    .tab-btn:hover {
-      background: var(--bg-subtle);
-      color: var(--text-primary);
-    }
-    .tab-btn.active {
-      background: var(--accent-soft);
-      color: var(--accent);
-    }
-    .tab-count {
-      padding: 0.08rem 0.45rem;
-      border-radius: var(--radius-full);
-      background: var(--bg-surface);
-      border: 1px solid var(--border-color);
-      font-size: 0.78rem;
-      color: var(--text-secondary);
-    }
-    .results-panel,
-    .post-list {
-      display: flex;
-      flex-direction: column;
-      gap: 0.75rem;
-    }
-    .user-list {
-      list-style: none;
-      margin: 0;
-      padding: 0;
-      display: flex;
-      flex-direction: column;
-      gap: 0.75rem;
-    }
-    .result-card {
-      background: var(--bg-surface);
-      border: 1px solid var(--border-color);
-      border-radius: var(--radius-md);
-      padding: 1rem;
-      box-shadow: var(--shadow-sm);
-    }
-    .user-card {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 0.75rem;
-      flex-wrap: wrap;
-    }
-    .user-link {
-      display: flex;
-      align-items: flex-start;
-      gap: 0.75rem;
-      min-width: 0;
-      flex: 1 1 200px;
-    }
-    .user-meta {
-      min-width: 0;
-      display: flex;
-      flex-direction: column;
-    }
-    .display-name {
-      color: var(--text-primary);
-      font-weight: 600;
-    }
-    .handle {
-      color: var(--text-muted);
-      font-size: 0.85rem;
-    }
-    .user-bio {
-      margin: 0.35rem 0 0;
-      color: var(--text-secondary);
-      font-size: 0.9rem;
-      word-break: break-word;
-    }
-    .profile-cta {
-      padding: 0.4rem 0.8rem;
-      border-radius: var(--radius-sm);
-      background: var(--bg-subtle);
-      border: 1px solid var(--border-color);
-      color: var(--text-primary);
-      font-size: 0.85rem;
-      font-weight: 600;
-      white-space: nowrap;
-    }
-    .profile-cta:hover {
-      background: var(--bg-hover);
-    }
-    .post-header {
-      display: flex;
-      justify-content: space-between;
-      align-items: baseline;
-      gap: 0.5rem;
-      flex-wrap: wrap;
-    }
-    .author-link {
-      display: inline-flex;
-      align-items: baseline;
-      gap: 0.4rem;
-      color: var(--text-primary);
-    }
-    .post-meta {
-      display: inline-flex;
-      align-items: center;
-      gap: 0.4rem;
-      flex-wrap: wrap;
-      font-size: 0.82rem;
-      color: var(--text-muted);
-    }
-    .audience-badge {
-      padding: 0.1rem 0.45rem;
-      border-radius: var(--radius-full);
-      background: var(--bg-subtle);
-      color: var(--text-secondary);
-      font-size: 0.75rem;
-      font-weight: 600;
-    }
-    .post-content {
-      margin: 0.7rem 0 0;
-      white-space: pre-wrap;
-      word-break: break-word;
-      color: var(--text-primary);
-    }
-    .post-footer {
-      display: flex;
-      gap: 1rem;
-      margin-top: 0.7rem;
-      font-size: 0.84rem;
-      color: var(--text-muted);
-    }
-    .pagination-bar {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 0.75rem;
-      flex-wrap: wrap;
-      padding-top: 0.25rem;
-    }
-    .page-summary {
-      font-size: 0.88rem;
-      color: var(--text-secondary);
-    }
-    .error-banner {
-      background: var(--err-bg);
-      color: var(--err-text);
-      padding: 0.75rem 1rem;
-      border-radius: var(--radius-sm);
-      font-size: 0.9rem;
-    }
+    .search-form { display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; padding: 0.8rem 1rem; }
+    .search-field { position: relative; flex: 1 1 220px; min-width: 0; }
+    .search-field-icon { position: absolute; left: 0.85rem; top: 50%; transform: translateY(-50%); width: 17px; height: 17px; color: var(--text-muted); pointer-events: none; }
+    .search-input { padding-left: 2.35rem; border-radius: var(--radius-full); }
+    .search-form-actions { display: flex; align-items: center; gap: 0.45rem; }
+    .tabs-bar { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 0.35rem; gap: 0.35rem; }
+    .tab-btn { display: inline-flex; align-items: center; justify-content: center; gap: 0.45rem; padding: 0.55rem 0.75rem; border: none; border-radius: var(--radius-sm); background: transparent; color: var(--text-secondary); font-weight: 600; cursor: pointer; transition: background-color 0.15s ease, color 0.15s ease; }
+    .tab-btn:hover { background: var(--bg-hover-soft); color: var(--text-primary); }
+    .tab-btn.active { background: var(--accent-soft); color: var(--accent); }
+    .results-panel, .post-list { display: flex; flex-direction: column; gap: 0.8rem; }
+    .user-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.75rem; }
+    .result-card { padding: 1rem 1.1rem; }
+    .user-card { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; flex-wrap: wrap; }
+    .user-link { display: flex; align-items: flex-start; gap: 0.75rem; min-width: 0; flex: 1 1 200px; }
+    .user-link:hover .display-name { text-decoration: underline; }
+    .user-meta { min-width: 0; display: flex; flex-direction: column; }
+    .display-name { color: var(--text-primary); font-weight: 700; overflow-wrap: anywhere; }
+    .handle { color: var(--text-muted); font-size: 0.85rem; }
+    .user-bio { margin: 0.3rem 0 0; color: var(--text-secondary); font-size: 0.9rem; overflow-wrap: anywhere; }
+    .pagination-bar { display: flex; align-items: center; justify-content: space-between; gap: 0.65rem; flex-wrap: wrap; padding-top: 0.25rem; }
+    .page-summary { font-size: 0.86rem; color: var(--text-secondary); }
+    @media (max-width: 479px) { .result-card, .search-form { padding: 0.85rem; } }
   `]
 })
 export class SearchComponent implements OnInit, OnDestroy {

@@ -50,6 +50,7 @@ import { Component, computed, input } from '@angular/core';
         background: var(--bg-surface);
         border: 1px solid var(--border-color);
         border-radius: var(--radius-md);
+        box-shadow: var(--shadow-card);
         padding: 1rem;
         display: flex;
         flex-direction: column;
