@@ -149,6 +149,7 @@ app.MapGet("/api/posts", async (
     SocialDbContext dbContext,
     int? limit,
     int? offset,
+    string? cursor,
     Guid? authorId,
     CancellationToken ct) =>
 {
@@ -177,12 +178,39 @@ app.MapGet("/api/posts", async (
     }
 
     var totalCount = await query.CountAsync(ct);
-    var postEntities = await query
+
+    if (!string.IsNullOrWhiteSpace(cursor))
+    {
+        if (!TryDecodeFeedCursor(cursor, out var cursorCreatedAt, out var cursorId))
+        {
+            return Results.BadRequest(new ApiErrorResponse(
+                "invalid_cursor",
+                "The feed cursor is invalid.",
+                DateTimeOffset.UtcNow));
+        }
+
+        query = query.Where(p =>
+            p.CreatedAtUtc < cursorCreatedAt ||
+            (p.CreatedAtUtc == cursorCreatedAt && p.Id.CompareTo(cursorId) < 0));
+    }
+
+    var orderedQuery = query
         .OrderByDescending(p => p.CreatedAtUtc)
-        .ThenByDescending(p => p.Id)
-        .Skip(normalizedOffset)
-        .Take(normalizedLimit)
+        .ThenByDescending(p => p.Id);
+
+    IQueryable<PostEntity> pagedQuery = string.IsNullOrWhiteSpace(cursor) && normalizedOffset > 0
+        ? orderedQuery.Skip(normalizedOffset)
+        : orderedQuery;
+
+    var fetchedEntities = await pagedQuery
+        .Take(normalizedLimit + 1)
         .ToListAsync(ct);
+
+    var hasMore = fetchedEntities.Count > normalizedLimit;
+    var postEntities = hasMore ? fetchedEntities.Take(normalizedLimit).ToList() : fetchedEntities;
+    var nextCursor = hasMore && postEntities.Count > 0
+        ? EncodeFeedCursor(postEntities[^1].CreatedAtUtc, postEntities[^1].Id)
+        : null;
 
     var postIds = postEntities.Select(p => p.Id).ToList();
     var commentCounts = postIds.Count == 0
@@ -220,7 +248,7 @@ app.MapGet("/api/posts", async (
             likedPostIds.Contains(p.Id)))
         .ToList();
 
-    return Results.Ok(new FeedResponse(posts, totalCount));
+    return Results.Ok(new FeedResponse(posts, totalCount, nextCursor, hasMore));
 });
 
 app.MapGet("/api/posts/{id:guid}", async (
@@ -951,6 +979,67 @@ static async Task<HashSet<Guid>> GetFriendIdsAsync(
     {
         logger.LogWarning(ex, "Failed to query IdentityService /api/friends; failing closed.");
         return [];
+    }
+}
+
+static string EncodeFeedCursor(DateTimeOffset createdAtUtc, Guid id)
+{
+    var payload = $"{createdAtUtc.UtcTicks}|{id:N}";
+    return Convert.ToBase64String(Encoding.UTF8.GetBytes(payload))
+        .TrimEnd('=')
+        .Replace('+', '-')
+        .Replace('/', '_');
+}
+
+static bool TryDecodeFeedCursor(string cursor, out DateTimeOffset createdAtUtc, out Guid id)
+{
+    createdAtUtc = default;
+    id = default;
+
+    if (string.IsNullOrWhiteSpace(cursor))
+    {
+        return false;
+    }
+
+    try
+    {
+        var base64 = cursor.Replace('-', '+').Replace('_', '/');
+        switch (base64.Length % 4)
+        {
+            case 2:
+                base64 += "==";
+                break;
+            case 3:
+                base64 += "=";
+                break;
+            case 1:
+                return false;
+        }
+
+        var bytes = Convert.FromBase64String(base64);
+        var payload = Encoding.UTF8.GetString(bytes);
+        var parts = payload.Split('|');
+        if (parts.Length != 2)
+        {
+            return false;
+        }
+
+        if (!long.TryParse(parts[0], out var ticks) || ticks < DateTimeOffset.MinValue.UtcTicks || ticks > DateTimeOffset.MaxValue.UtcTicks)
+        {
+            return false;
+        }
+
+        if (!Guid.TryParseExact(parts[1], "N", out id))
+        {
+            return false;
+        }
+
+        createdAtUtc = new DateTimeOffset(ticks, TimeSpan.Zero);
+        return true;
+    }
+    catch
+    {
+        return false;
     }
 }
 

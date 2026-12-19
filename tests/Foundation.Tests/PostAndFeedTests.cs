@@ -255,4 +255,58 @@ public sealed class PostAndFeedTests
         var likeDeletedResp = await bobClient.PostAsync($"/api/posts/{post.Id}/like", null);
         Assert.Equal(HttpStatusCode.NotFound, likeDeletedResp.StatusCode);
     }
+
+    [Fact]
+    public async Task CursorPagination_ReturnsStableNonOverlappingPages_AndRejectsInvalidCursor()
+    {
+        var identityDb = $"identity-cursor-{Guid.NewGuid():N}";
+        var socialDb = $"social-cursor-{Guid.NewGuid():N}";
+
+        using var identityFactory = CreateIdentityFactory(identityDb);
+        using var identityClient = identityFactory.CreateClient();
+        var alice = await RegisterUserAsync(identityClient, "alice", "alice@example.com", "Alice");
+
+        using var socialFactory = CreateSocialFactory(socialDb);
+        using var socialClient = socialFactory.CreateClient();
+        socialClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", alice.AccessToken);
+
+        var createdIds = new List<Guid>();
+        for (var i = 1; i <= 5; i++)
+        {
+            var resp = await socialClient.PostAsJsonAsync("/api/posts", new CreatePostRequest($"Post {i}"));
+            Assert.Equal(HttpStatusCode.Created, resp.StatusCode);
+            var created = await resp.Content.ReadFromJsonAsync<PostResponse>();
+            Assert.NotNull(created);
+            createdIds.Add(created.Id);
+            await Task.Delay(5);
+        }
+
+        var page1 = await socialClient.GetFromJsonAsync<FeedResponse>("/api/posts?limit=2");
+        Assert.NotNull(page1);
+        Assert.Equal(5, page1.TotalCount);
+        Assert.Equal(2, page1.Posts.Count);
+        Assert.True(page1.HasMore);
+        Assert.False(string.IsNullOrWhiteSpace(page1.NextCursor));
+
+        var page2 = await socialClient.GetFromJsonAsync<FeedResponse>($"/api/posts?limit=2&cursor={Uri.EscapeDataString(page1.NextCursor!)}");
+        Assert.NotNull(page2);
+        Assert.Equal(5, page2.TotalCount);
+        Assert.Equal(2, page2.Posts.Count);
+        Assert.True(page2.HasMore);
+        Assert.False(string.IsNullOrWhiteSpace(page2.NextCursor));
+
+        var page3 = await socialClient.GetFromJsonAsync<FeedResponse>($"/api/posts?limit=2&cursor={Uri.EscapeDataString(page2.NextCursor!)}");
+        Assert.NotNull(page3);
+        Assert.Equal(5, page3.TotalCount);
+        Assert.Single(page3.Posts);
+        Assert.False(page3.HasMore);
+        Assert.Null(page3.NextCursor);
+
+        var allPagedIds = page1.Posts.Concat(page2.Posts).Concat(page3.Posts).Select(p => p.Id).ToList();
+        Assert.Equal(5, allPagedIds.Distinct().Count());
+        Assert.Equal(createdIds.AsEnumerable().Reverse().ToList(), allPagedIds);
+
+        var invalidResp = await socialClient.GetAsync("/api/posts?cursor=not-a-valid-cursor");
+        Assert.Equal(HttpStatusCode.BadRequest, invalidResp.StatusCode);
+    }
 }

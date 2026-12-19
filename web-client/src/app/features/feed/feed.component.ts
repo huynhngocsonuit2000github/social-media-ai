@@ -1,17 +1,18 @@
 import { CommonModule } from '@angular/common';
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { AfterViewInit, Component, ElementRef, OnDestroy, OnInit, ViewChild, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { CommentResponse, PostAudience, PostResponse } from '../../core/models/post.models';
 import { AuthService } from '../../core/services/auth.service';
 import { PostService } from '../../core/services/post.service';
+import { AvatarComponent } from '../../shared/components/avatar/avatar.component';
 import { EmptyStateComponent } from '../../shared/components/empty-state/empty-state.component';
 import { SkeletonComponent } from '../../shared/components/skeleton/skeleton.component';
 
 @Component({
   selector: 'app-feed',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink, SkeletonComponent, EmptyStateComponent],
+  imports: [CommonModule, FormsModule, RouterLink, AvatarComponent, SkeletonComponent, EmptyStateComponent],
   template: `
     <section class="feed-container">
       <header class="feed-header">
@@ -82,9 +83,12 @@ import { SkeletonComponent } from '../../shared/components/skeleton/skeleton.com
         @for (post of posts(); track post.id) {
           <article class="post-card">
             <header class="post-header">
-              <div>
-                <strong>{{ post.authorDisplayName }}</strong>
-                <span class="username">@{{ post.authorUsername }}</span>
+              <div class="post-author">
+                <app-avatar [name]="post.authorDisplayName || post.authorUsername" size="md" />
+                <div>
+                  <strong>{{ post.authorDisplayName }}</strong>
+                  <span class="username">@{{ post.authorUsername }}</span>
+                </div>
               </div>
               <time class="timestamp" [attr.datetime]="post.createdAtUtc">
                 {{ post.createdAtUtc | date: 'medium' }}
@@ -202,11 +206,33 @@ import { SkeletonComponent } from '../../shared/components/skeleton/skeleton.com
                     </button>
                   </form>
                 }
-              </section>
+                @if (hasMore()) {
+        <div #scrollSentinel class="feed-pagination">
+          @if (loadingMore()) {
+            <app-skeleton variant="post" [count]="1" />
+          } @else {
+            <button type="button" class="btn-secondary" (click)="loadMore()">
+              Load more posts
+            </button>
+          }
+        </div>
+      }
+    </section>
             }
           </article>
         }
       </div>
+      @if (hasMore()) {
+        <div #scrollSentinel class="feed-pagination">
+          @if (loadingMore()) {
+            <app-skeleton variant="post" [count]="1" />
+          } @else {
+            <button type="button" class="btn-secondary" (click)="loadMore()">
+              Load more posts
+            </button>
+          }
+        </div>
+      }
     </section>
   `,
   styles: [`
@@ -339,6 +365,16 @@ import { SkeletonComponent } from '../../shared/components/skeleton/skeleton.com
       gap: 0.5rem;
       flex-wrap: wrap;
     }
+    .post-author {
+      display: flex;
+      align-items: center;
+      gap: 0.65rem;
+    }
+    .feed-pagination {
+      display: flex;
+      justify-content: center;
+      padding: 0.5rem 0 1rem;
+    }
     .username, .timestamp {
       color: #64748b;
       font-size: 0.85rem;
@@ -427,12 +463,24 @@ import { SkeletonComponent } from '../../shared/components/skeleton/skeleton.com
     }
   `]
 })
-export class FeedComponent implements OnInit {
+export class FeedComponent implements OnInit, AfterViewInit, OnDestroy {
   private readonly postService = inject(PostService);
   readonly authService = inject(AuthService);
+  private readonly pageSize = 10;
+  private observer?: IntersectionObserver;
+  private sentinelEl?: HTMLElement;
+
+  @ViewChild('scrollSentinel')
+  set scrollSentinel(el: ElementRef<HTMLElement> | undefined) {
+    this.sentinelEl = el?.nativeElement;
+    this.observeSentinel();
+  }
 
   readonly posts = signal<PostResponse[]>([]);
   readonly loading = signal(false);
+  readonly loadingMore = signal(false);
+  readonly nextCursor = signal<string | null>(null);
+  readonly hasMore = signal(false);
   readonly submitting = signal(false);
   readonly savingEdit = signal(false);
   readonly editingPostId = signal<string | null>(null);
@@ -460,13 +508,41 @@ export class FeedComponent implements OnInit {
     this.loadFeed();
   }
 
+  ngAfterViewInit(): void {
+    this.observeSentinel();
+  }
+
+  ngOnDestroy(): void {
+    this.observer?.disconnect();
+  }
+
+  private observeSentinel(): void {
+    this.observer?.disconnect();
+    if (!this.sentinelEl || typeof IntersectionObserver === 'undefined') {
+      return;
+    }
+    this.observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          this.loadMore();
+        }
+      },
+      { rootMargin: '200px' }
+    );
+    this.observer.observe(this.sentinelEl);
+  }
+
   loadFeed(): void {
     this.loading.set(true);
     this.errorMessage.set(null);
+    this.nextCursor.set(null);
+    this.hasMore.set(false);
 
-    this.postService.getFeed().subscribe({
+    this.postService.getFeed(this.pageSize).subscribe({
       next: (response) => {
-        this.posts.set(response.posts);
+        this.posts.set(this.deduplicatePosts(response.posts));
+        this.nextCursor.set(response.nextCursor ?? null);
+        this.hasMore.set(Boolean(response.hasMore && response.nextCursor));
         this.loading.set(false);
       },
       error: (err) => {
@@ -474,6 +550,41 @@ export class FeedComponent implements OnInit {
         this.errorMessage.set(err?.error?.message ?? 'Failed to load news feed.');
       }
     });
+  }
+
+  loadMore(): void {
+    const cursor = this.nextCursor();
+    if (this.loading() || this.loadingMore() || !this.hasMore() || !cursor) {
+      return;
+    }
+
+    this.loadingMore.set(true);
+    this.errorMessage.set(null);
+
+    this.postService.getFeed(this.pageSize, 0, undefined, cursor).subscribe({
+      next: (response) => {
+        this.posts.update((current) => this.deduplicatePosts([...current, ...response.posts]));
+        this.nextCursor.set(response.nextCursor ?? null);
+        this.hasMore.set(Boolean(response.hasMore && response.nextCursor));
+        this.loadingMore.set(false);
+      },
+      error: (err) => {
+        this.loadingMore.set(false);
+        this.errorMessage.set(err?.error?.message ?? 'Failed to load more posts.');
+      }
+    });
+  }
+
+  private deduplicatePosts(items: PostResponse[]): PostResponse[] {
+    const seen = new Set<string>();
+    const result: PostResponse[] = [];
+    for (const item of items) {
+      if (!seen.has(item.id)) {
+        seen.add(item.id);
+        result.push(item);
+      }
+    }
+    return result;
   }
 
   createPost(): void {
