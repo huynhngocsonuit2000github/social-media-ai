@@ -1,38 +1,116 @@
 <div class="app-shell">
-  <nav class="top-nav" aria-label="Primary navigation">
-    <a class="brand" routerLink="/">{{ appTitle }}</a>
-    <div class="nav-links">
-      <a routerLink="/" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }">
-        Platform Status
+  <header class="top-bar">
+    <div class="top-bar-inner">
+      <a class="brand" routerLink="/feed">
+        <span class="brand-mark" aria-hidden="true">S</span>
+        <span>{{ appTitle }}</span>
       </a>
-      <a routerLink="/feed" routerLinkActive="active">
-        News Feed
-      </a>
-      <a routerLink="/architecture" routerLinkActive="active">
-        Architecture
-      </a>
-      @if (authService.isAuthenticated()) {
-        <a routerLink="/notifications" routerLinkActive="active">
-          Notifications
-        </a>
-        <a routerLink="/profile" routerLinkActive="active">
-          Profile
-        </a>
-        <a href="javascript:void(0)" (click)="logout()">
-          Log Out
-        </a>
-      } @else {
-        <a routerLink="/login" routerLinkActive="active">
-          Sign In
-        </a>
-        <a routerLink="/register" routerLinkActive="active">
-          Register
-        </a>
-      }
-    </div>
-  </nav>
 
-  <main class="main-content">
-    <router-outlet />
-  </main>
+      <div class="top-actions">
+        <button
+          type="button"
+          class="theme-toggle"
+          (click)="toggleTheme()"
+          [attr.aria-label]="themeService.isDark() ? 'Switch to light theme' : 'Switch to dark theme'"
+          [attr.aria-pressed]="themeService.isDark()"
+        >
+          {{ themeService.isDark() ? 'Light' : 'Dark' }}
+        </button>
+
+        @if (authService.isAuthenticated()) {
+          <a class="top-user-link" routerLink="/profile" aria-label="Your profile">
+            <app-avatar
+              [src]="authService.currentUser()?.avatarUrl"
+              [name]="authService.currentUser()?.displayName || authService.currentUser()?.username || 'User'"
+              size="sm"
+            />
+          </a>
+          <button type="button" class="top-logout-btn" (click)="logout()">Log Out</button>
+        } @else {
+          <a class="top-auth-link" routerLink="/login">Sign In</a>
+        }
+      </div>
+    </div>
+  </header>
+
+  <div class="shell-grid">
+    <aside class="left-rail" aria-label="Primary navigation">
+      <nav class="rail-nav">
+        <a routerLink="/feed" routerLinkActive="active" class="rail-link">
+          News Feed
+        </a>
+        @if (authService.isAuthenticated()) {
+          <a routerLink="/notifications" routerLinkActive="active" class="rail-link">
+            Notifications
+          </a>
+          <a routerLink="/profile" routerLinkActive="active" class="rail-link">
+            Profile
+          </a>
+        } @else {
+          <a routerLink="/login" routerLinkActive="active" class="rail-link">
+            Sign In
+          </a>
+          <a routerLink="/register" routerLinkActive="active" class="rail-link">
+            Register
+          </a>
+        }
+      </nav>
+
+      <div class="rail-divider" aria-hidden="true"></div>
+
+      <nav class="rail-nav secondary" aria-label="Operational navigation">
+        <span class="rail-section-label">Operations</span>
+        <a
+          routerLink="/"
+          routerLinkActive="active"
+          [routerLinkActiveOptions]="{ exact: true }"
+          class="rail-link subtle"
+        >
+          Platform Status
+        </a>
+        <a routerLink="/architecture" routerLinkActive="active" class="rail-link subtle">
+          Architecture
+        </a>
+      </nav>
+    </aside>
+
+    <main class="main-content">
+      <router-outlet />
+    </main>
+
+    <aside class="right-rail" aria-label="Context panel">
+      @if (authService.currentUser(); as user) {
+        <section class="rail-card">
+          <div class="rail-user">
+            <app-avatar [src]="user.avatarUrl" [name]="user.displayName || user.username" size="md" />
+            <div class="rail-user-meta">
+              <strong class="rail-user-name">{{ user.displayName || user.username }}</strong>
+              <span class="rail-user-handle">@{{ user.username }}</span>
+            </div>
+          </div>
+          <a routerLink="/profile" class="rail-card-action">Manage Profile</a>
+        </section>
+      } @else {
+        <section class="rail-card">
+          <h2 class="rail-card-title">Join the conversation</h2>
+          <p class="rail-card-text">Sign in or create an account to publish posts and comment.</p>
+          <div class="rail-card-links">
+            <a routerLink="/login" class="rail-btn primary">Sign In</a>
+            <a routerLink="/register" class="rail-btn secondary">Register</a>
+          </div>
+        </section>
+      }
+    </aside>
+  </div>
+
+  <nav class="mobile-nav" aria-label="Mobile navigation">
+    <a routerLink="/feed" routerLinkActive="active" class="mobile-link">Feed</a>
+    @if (authService.isAuthenticated()) {
+      <a routerLink="/notifications" routerLinkActive="active" class="mobile-link">Alerts</a>
+      <a routerLink="/profile" routerLinkActive="active" class="mobile-link">Profile</a>
+    } @else {
+      <a routerLink="/login" routerLinkActive="active" class="mobile-link">Sign In</a>
+      <a routerLink="/register" routerLinkActive="active" class="mobile-link">Register</a>
+    }
+  </nav>
 </div>

@@ -3,11 +3,13 @@ import { Component, OnInit, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { NotificationResponse } from '../../core/models/post.models';
 import { NotificationService } from '../../core/services/notification.service';
+import { EmptyStateComponent } from '../../shared/components/empty-state/empty-state.component';
+import { SkeletonComponent } from '../../shared/components/skeleton/skeleton.component';
 
 @Component({
   selector: 'app-notifications',
   standalone: true,
-  imports: [CommonModule, RouterLink],
+  imports: [CommonModule, RouterLink, SkeletonComponent, EmptyStateComponent],
   template: `
     <section class="notifications-container">
       <header class="notifications-header">
@@ -33,9 +35,12 @@ import { NotificationService } from '../../core/services/notification.service';
       }
 
       @if (loading() && notifications().length === 0) {
-        <p class="empty-state">Loading notifications...</p>
+        <app-skeleton variant="notification" [count]="4" />
       } @else if (!errorMessage() && notifications().length === 0) {
-        <p class="empty-state">No notifications yet. When someone comments on your posts, you will see it here.</p>
+        <app-empty-state
+          title="No notifications yet"
+          message="When someone comments on your posts, you will see it here."
+        />
       }
 
       <div class="notification-list">

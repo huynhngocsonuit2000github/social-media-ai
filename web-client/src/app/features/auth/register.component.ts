@@ -58,9 +58,10 @@ import { AuthService } from '../../core/services/auth.service';
       max-width: 420px;
       margin: 2rem auto;
       padding: 1.5rem;
-      border: 1px solid #cbd5e1;
-      border-radius: 8px;
-      background: #fff;
+      border: 1px solid var(--border-color);
+      border-radius: var(--radius-md);
+      background: var(--bg-surface);
+      box-shadow: var(--shadow-sm);
     }
     label {
       display: block;
@@ -71,27 +72,29 @@ import { AuthService } from '../../core/services/auth.service';
       display: block;
       width: 100%;
       margin-top: 0.25rem;
-      padding: 0.5rem;
-      border: 1px solid #94a3b8;
-      border-radius: 4px;
+      padding: 0.5rem 0.65rem;
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-sm);
+      background: var(--bg-page);
+      color: var(--text-primary);
       box-sizing: border-box;
     }
     button {
       width: 100%;
-      padding: 0.6rem;
+      padding: 0.65rem;
       border: none;
-      border-radius: 4px;
-      background: #0f172a;
-      color: #fff;
+      border-radius: var(--radius-sm);
+      background: var(--accent);
+      color: var(--accent-text);
       font-weight: 600;
       cursor: pointer;
     }
     .error-banner {
       padding: 0.6rem;
       margin-bottom: 1rem;
-      border-radius: 4px;
-      background: #fee2e2;
-      color: #991b1b;
+      border-radius: var(--radius-sm);
+      background: var(--err-bg);
+      color: var(--err-text);
     }
     .switch-link {
       margin-top: 1rem;

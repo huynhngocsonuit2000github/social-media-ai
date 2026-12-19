@@ -6,6 +6,7 @@ import { App } from './app';
 
 describe('App', () => {
   beforeEach(async () => {
+    localStorage.removeItem('social_media_theme');
     TestBed.resetTestingModule();
     await TestBed.configureTestingModule({
       imports: [App],
@@ -24,12 +25,32 @@ describe('App', () => {
     expect(app.appTitle).toBe('Social Media AI');
   });
 
-  it('should render primary navigation links', () => {
+  it('should render primary navigation, operational section, and mobile navigation', () => {
     const fixture = TestBed.createComponent(App);
     fixture.detectChanges();
     const compiled = fixture.nativeElement as HTMLElement;
-    expect(compiled.textContent).toContain('Social Media AI');
-    expect(compiled.textContent).toContain('Platform Status');
-    expect(compiled.textContent).toContain('Architecture');
+
+    const primaryNav = compiled.querySelector('aside.left-rail nav.rail-nav:not(.secondary)');
+    const opsNav = compiled.querySelector('aside.left-rail nav[aria-label="Operational navigation"]');
+    const mobileNav = compiled.querySelector('nav.mobile-nav');
+
+    expect(primaryNav?.textContent).toContain('News Feed');
+    expect(primaryNav?.textContent).not.toContain('Platform Status');
+    expect(opsNav?.textContent).toContain('Platform Status');
+    expect(opsNav?.textContent).toContain('Architecture');
+    expect(mobileNav?.textContent).toContain('Feed');
+  });
+
+  it('should toggle theme when theme button is clicked', () => {
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    const compiled = fixture.nativeElement as HTMLElement;
+    const button = compiled.querySelector('.theme-toggle') as HTMLButtonElement;
+
+    const initialTheme = fixture.componentInstance.themeService.theme();
+    button.click();
+    fixture.detectChanges();
+
+    expect(fixture.componentInstance.themeService.theme()).not.toBe(initialTheme);
   });
 });
