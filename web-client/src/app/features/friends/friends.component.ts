@@ -4,34 +4,43 @@ import { RouterLink } from '@angular/router';
 import { FriendUserResponse } from '../../core/models/friend.models';
 import { FriendService } from '../../core/services/friend.service';
 import { AvatarComponent } from '../../shared/components/avatar/avatar.component';
+import { SkeletonComponent } from '../../shared/components/skeleton/skeleton.component';
 
 @Component({
   selector: 'app-friends',
   standalone: true,
-  imports: [CommonModule, RouterLink, AvatarComponent],
+  imports: [CommonModule, RouterLink, AvatarComponent, SkeletonComponent],
   template: `
-    <section class="friends-page">
-      <header class="friends-header">
+    <section class="social-page friends-page">
+      <header class="social-page-header friends-header">
         <div>
           <h1>Friends</h1>
-          <p class="subtitle">Manage your connections and pending friend requests.</p>
+          <p class="social-subtitle">Manage your connections and pending friend requests.</p>
         </div>
-        <button type="button" class="refresh-btn" (click)="loadAll()" [disabled]="loading()">
+        <button
+          type="button"
+          class="social-btn social-btn-secondary social-btn-sm refresh-btn"
+          (click)="loadAll()"
+          [disabled]="loading()"
+        >
           {{ loading() ? 'Refreshing...' : 'Refresh' }}
         </button>
       </header>
 
       @if (errorMessage()) {
-        <p class="error-banner" role="alert">{{ errorMessage() }}</p>
+        <p class="social-banner social-banner-error" role="alert">{{ errorMessage() }}</p>
       }
 
       @if (loading()) {
-        <div class="panel">
-          <p class="muted-text">Loading friends and requests...</p>
-        </div>
+        <app-skeleton variant="notification" [count]="4" />
       } @else {
-        <section class="panel" aria-label="Incoming friend requests">
-          <h2>Incoming Requests ({{ incoming().length }})</h2>
+        <section class="social-card panel" aria-label="Incoming friend requests">
+          <div class="panel-header">
+            <h2>Incoming Requests</h2>
+            <span class="social-badge" [class.social-badge-accent]="incoming().length > 0">
+              {{ incoming().length }}
+            </span>
+          </div>
           @if (incoming().length === 0) {
             <p class="muted-text">No incoming friend requests.</p>
           } @else {
@@ -39,8 +48,8 @@ import { AvatarComponent } from '../../shared/components/avatar/avatar.component
               @for (item of incoming(); track item.friendshipId) {
                 <li class="user-row">
                   <a class="user-info" [routerLink]="['/users', item.userId]">
-                    <app-avatar [src]="item.avatarUrl" [name]="item.displayName" size="sm" />
-                    <div>
+                    <app-avatar [src]="item.avatarUrl" [name]="item.displayName" size="md" />
+                    <div class="user-text">
                       <span class="display-name">{{ item.displayName }}</span>
                       <span class="username">&#64;{{ item.username }}</span>
                     </div>
@@ -48,7 +57,7 @@ import { AvatarComponent } from '../../shared/components/avatar/avatar.component
                   <div class="row-actions">
                     <button
                       type="button"
-                      class="primary-btn"
+                      class="social-btn social-btn-primary social-btn-sm"
                       [disabled]="busyUserId() === item.userId"
                       (click)="accept(item.userId)"
                     >
@@ -56,7 +65,7 @@ import { AvatarComponent } from '../../shared/components/avatar/avatar.component
                     </button>
                     <button
                       type="button"
-                      class="secondary-btn"
+                      class="social-btn social-btn-secondary social-btn-sm"
                       [disabled]="busyUserId() === item.userId"
                       (click)="reject(item.userId)"
                     >
@@ -69,8 +78,11 @@ import { AvatarComponent } from '../../shared/components/avatar/avatar.component
           }
         </section>
 
-        <section class="panel" aria-label="Outgoing friend requests">
-          <h2>Sent Requests ({{ outgoing().length }})</h2>
+        <section class="social-card panel" aria-label="Outgoing friend requests">
+          <div class="panel-header">
+            <h2>Sent Requests</h2>
+            <span class="social-badge">{{ outgoing().length }}</span>
+          </div>
           @if (outgoing().length === 0) {
             <p class="muted-text">No pending sent requests.</p>
           } @else {
@@ -78,8 +90,8 @@ import { AvatarComponent } from '../../shared/components/avatar/avatar.component
               @for (item of outgoing(); track item.friendshipId) {
                 <li class="user-row">
                   <a class="user-info" [routerLink]="['/users', item.userId]">
-                    <app-avatar [src]="item.avatarUrl" [name]="item.displayName" size="sm" />
-                    <div>
+                    <app-avatar [src]="item.avatarUrl" [name]="item.displayName" size="md" />
+                    <div class="user-text">
                       <span class="display-name">{{ item.displayName }}</span>
                       <span class="username">&#64;{{ item.username }}</span>
                     </div>
@@ -87,7 +99,7 @@ import { AvatarComponent } from '../../shared/components/avatar/avatar.component
                   <div class="row-actions">
                     <button
                       type="button"
-                      class="secondary-btn"
+                      class="social-btn social-btn-secondary social-btn-sm"
                       [disabled]="busyUserId() === item.userId"
                       (click)="cancel(item.userId)"
                     >
@@ -100,17 +112,20 @@ import { AvatarComponent } from '../../shared/components/avatar/avatar.component
           }
         </section>
 
-        <section class="panel" aria-label="Accepted friends">
-          <h2>Your Friends ({{ friends().length }})</h2>
+        <section class="social-card panel" aria-label="Accepted friends">
+          <div class="panel-header">
+            <h2>Your Friends</h2>
+            <span class="social-badge">{{ friends().length }}</span>
+          </div>
           @if (friends().length === 0) {
             <p class="muted-text">You have not added any friends yet.</p>
           } @else {
-            <ul class="user-list">
+            <ul class="user-list friends-grid">
               @for (friend of friends(); track friend.friendshipId) {
                 <li class="user-row">
                   <a class="user-info" [routerLink]="['/users', friend.userId]">
-                    <app-avatar [src]="friend.avatarUrl" [name]="friend.displayName" size="sm" />
-                    <div>
+                    <app-avatar [src]="friend.avatarUrl" [name]="friend.displayName" size="md" />
+                    <div class="user-text">
                       <span class="display-name">{{ friend.displayName }}</span>
                       <span class="username">&#64;{{ friend.username }}</span>
                     </div>
@@ -118,7 +133,7 @@ import { AvatarComponent } from '../../shared/components/avatar/avatar.component
                   <div class="row-actions">
                     <button
                       type="button"
-                      class="danger-btn"
+                      class="social-btn social-btn-danger social-btn-sm"
                       [disabled]="busyUserId() === friend.userId"
                       (click)="unfriend(friend.userId)"
                     >
@@ -134,123 +149,20 @@ import { AvatarComponent } from '../../shared/components/avatar/avatar.component
     </section>
   `,
   styles: [`
-    .friends-page {
-      display: grid;
-      gap: 1rem;
-    }
-
-    .friends-header {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 1rem;
-      flex-wrap: wrap;
-    }
-
-    .friends-header h1 {
-      margin: 0;
-      font-size: 1.5rem;
-    }
-
-    .subtitle {
-      margin: 0.25rem 0 0;
-      color: var(--text-muted, #64748b);
-    }
-
-    .panel {
-      background: var(--surface-card, #ffffff);
-      border: 1px solid var(--border-subtle, #e2e8f0);
-      border-radius: 12px;
-      padding: 1rem 1.25rem;
-    }
-
-    .panel h2 {
-      margin: 0 0 0.75rem;
-      font-size: 1.1rem;
-    }
-
-    .user-list {
-      list-style: none;
-      margin: 0;
-      padding: 0;
-      display: grid;
-      gap: 0.75rem;
-    }
-
-    .user-row {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 0.75rem;
-      flex-wrap: wrap;
-      padding: 0.6rem 0.75rem;
-      border: 1px solid var(--border-subtle, #e2e8f0);
-      border-radius: 10px;
-    }
-
-    .user-info {
-      display: flex;
-      align-items: center;
-      gap: 0.75rem;
-      text-decoration: none;
-      color: inherit;
-    }
-
-    .display-name {
-      display: block;
-      font-weight: 600;
-    }
-
-    .username {
-      display: block;
-      font-size: 0.875rem;
-      color: var(--text-muted, #64748b);
-    }
-
-    .row-actions {
-      display: flex;
-      gap: 0.5rem;
-      flex-wrap: wrap;
-    }
-
-    button {
-      border-radius: 8px;
-      padding: 0.45rem 0.85rem;
-      font-weight: 600;
-      cursor: pointer;
-      border: 1px solid transparent;
-    }
-
-    .primary-btn {
-      background: var(--accent, #2563eb);
-      color: #ffffff;
-    }
-
-    .secondary-btn,
-    .refresh-btn {
-      background: transparent;
-      border-color: var(--border-subtle, #cbd5e1);
-      color: inherit;
-    }
-
-    .danger-btn {
-      background: transparent;
-      border-color: #ef4444;
-      color: #ef4444;
-    }
-
-    .muted-text {
-      color: var(--text-muted, #64748b);
-      margin: 0;
-    }
-
-    .error-banner {
-      color: #b91c1c;
-      background: #fee2e2;
-      padding: 0.75rem 1rem;
-      border-radius: 8px;
-      margin: 0;
-    }
+    .panel { padding: 1rem 1.2rem; }
+    .panel-header { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; margin-bottom: 0.85rem; }
+    .panel h2 { margin: 0; font-size: 1.05rem; color: var(--text-primary); }
+    .user-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.65rem; }
+    .user-row { display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; flex-wrap: wrap; padding: 0.65rem 0.75rem; border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--bg-page); }
+    .user-info { display: flex; align-items: center; gap: 0.75rem; min-width: 0; flex: 1 1 170px; }
+    .user-info:hover .display-name { text-decoration: underline; }
+    .user-text { min-width: 0; }
+    .display-name { display: block; font-weight: 700; color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .username { display: block; font-size: 0.84rem; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .row-actions { display: flex; gap: 0.45rem; flex-wrap: wrap; }
+    .muted-text { color: var(--text-muted); margin: 0; font-size: 0.92rem; }
+    @media (max-width: 479px) { .panel { padding: 0.9rem; } }
+    @media (min-width: 640px) { .friends-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   `]
 })
 export class FriendsComponent implements OnInit {

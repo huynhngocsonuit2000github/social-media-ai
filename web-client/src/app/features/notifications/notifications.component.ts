@@ -3,19 +3,25 @@ import { Component, OnInit, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { NotificationResponse } from '../../core/models/post.models';
 import { NotificationService } from '../../core/services/notification.service';
+import { AvatarComponent } from '../../shared/components/avatar/avatar.component';
 import { EmptyStateComponent } from '../../shared/components/empty-state/empty-state.component';
 import { SkeletonComponent } from '../../shared/components/skeleton/skeleton.component';
 
 @Component({
   selector: 'app-notifications',
   standalone: true,
-  imports: [CommonModule, RouterLink, SkeletonComponent, EmptyStateComponent],
+  imports: [CommonModule, RouterLink, AvatarComponent, SkeletonComponent, EmptyStateComponent],
   template: `
-    <section class="notifications-container">
-      <header class="notifications-header">
+    <section class="social-page notifications-container">
+      <header class="social-page-header notifications-header">
         <div>
-          <h1>Notifications</h1>
-          <p class="subtitle">
+          <div class="header-title-row">
+            <h1>Notifications</h1>
+            @if (unreadCount() > 0) {
+              <span class="social-badge social-badge-accent">{{ unreadCount() }} unread</span>
+            }
+          </div>
+          <p class="social-subtitle">
             @if (unreadCount() > 0) {
               {{ unreadCount() }} unread notification{{ unreadCount() === 1 ? '' : 's' }}
             } @else {
@@ -23,13 +29,18 @@ import { SkeletonComponent } from '../../shared/components/skeleton/skeleton.com
             }
           </p>
         </div>
-        <button type="button" class="btn-secondary" (click)="loadNotifications()" [disabled]="loading()">
+        <button
+          type="button"
+          class="social-btn social-btn-secondary social-btn-sm"
+          (click)="loadNotifications()"
+          [disabled]="loading()"
+        >
           {{ loading() ? 'Refreshing...' : 'Refresh' }}
         </button>
       </header>
 
       @if (errorMessage()) {
-        <div class="error-banner" role="alert">
+        <div class="social-banner social-banner-error" role="alert">
           {{ errorMessage() }}
         </div>
       }
@@ -45,30 +56,37 @@ import { SkeletonComponent } from '../../shared/components/skeleton/skeleton.com
 
       <div class="notification-list">
         @for (item of notifications(); track item.id) {
-          <article class="notification-card" [class.unread]="!item.isRead">
-            <div class="notification-body">
-              <p class="notification-message">
-                <strong>{{ item.actorDisplayName }}</strong>
-                <span class="username">@{{ item.actorUsername }}</span>
-                commented on your post.
-              </p>
-              <time class="timestamp" [attr.datetime]="item.createdAtUtc">
-                {{ item.createdAtUtc | date: 'medium' }}
-              </time>
+          <article class="social-card notification-card" [class.unread]="!item.isRead">
+            <div class="notification-main">
+              <app-avatar [name]="item.actorDisplayName || item.actorUsername" size="md" />
+              <div class="notification-body">
+                <p class="notification-message">
+                  <a class="actor-link" [routerLink]="['/users', item.actorUserId]">
+                    {{ item.actorDisplayName }}
+                  </a>
+                  <span class="post-handle">&#64;{{ item.actorUsername }}</span>
+                  <span> commented on your post.</span>
+                </p>
+                <time class="notification-time" [attr.datetime]="item.createdAtUtc">
+                  {{ item.createdAtUtc | date: 'medium' }}
+                </time>
+              </div>
             </div>
+
             <div class="notification-actions">
-              <a routerLink="/feed" class="btn-link">View Feed</a>
+              <a routerLink="/feed" class="social-btn social-btn-ghost social-btn-sm">View Feed</a>
               @if (!item.isRead) {
                 <button
                   type="button"
-                  class="btn-secondary"
+                  class="social-btn social-btn-secondary social-btn-sm"
                   (click)="markAsRead(item.id)"
                   [disabled]="markingId() === item.id"
                 >
                   {{ markingId() === item.id ? 'Marking...' : 'Mark as read' }}
                 </button>
+                <span class="unread-dot" aria-hidden="true"></span>
               } @else {
-                <span class="read-badge">Read</span>
+                <span class="social-badge read-badge">Read</span>
               }
             </div>
           </article>
@@ -76,94 +94,21 @@ import { SkeletonComponent } from '../../shared/components/skeleton/skeleton.com
       </div>
     </section>
   `,
-  styles: [
-    `
-      .notifications-container {
-        max-width: 720px;
-        margin: 0 auto;
-        display: flex;
-        flex-direction: column;
-        gap: 1rem;
-      }
-      .notifications-header {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        gap: 1rem;
-      }
-      .subtitle {
-        margin: 0.25rem 0 0;
-        color: #64748b;
-        font-size: 0.95rem;
-      }
-      .notification-list {
-        display: flex;
-        flex-direction: column;
-        gap: 0.75rem;
-      }
-      .notification-card {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        gap: 1rem;
-        padding: 1rem 1.25rem;
-        border-radius: 0.75rem;
-        border: 1px solid #e2e8f0;
-        background: #ffffff;
-      }
-      .notification-card.unread {
-        border-left: 4px solid #2563eb;
-        background: #f8fafc;
-      }
-      .notification-message {
-        margin: 0 0 0.25rem;
-        color: #0f172a;
-      }
-      .username {
-        color: #64748b;
-        margin: 0 0.25rem;
-        font-size: 0.9rem;
-      }
-      .timestamp {
-        color: #64748b;
-        font-size: 0.85rem;
-      }
-      .notification-actions {
-        display: flex;
-        align-items: center;
-        gap: 0.75rem;
-        flex-shrink: 0;
-      }
-      .read-badge {
-        color: #64748b;
-        font-size: 0.85rem;
-      }
-      .btn-secondary {
-        padding: 0.45rem 0.9rem;
-        border-radius: 0.5rem;
-        border: 1px solid #cbd5e1;
-        background: #ffffff;
-        cursor: pointer;
-      }
-      .btn-link {
-        color: #2563eb;
-        text-decoration: none;
-        font-size: 0.9rem;
-      }
-      .error-banner {
-        padding: 0.75rem 1rem;
-        border-radius: 0.5rem;
-        background: #fef2f2;
-        color: #b91c1c;
-        border: 1px solid #fecaca;
-      }
-      .empty-state {
-        text-align: center;
-        color: #64748b;
-        padding: 2rem 1rem;
-      }
-    `
-  ]
+  styles: [`
+    .header-title-row { display: flex; align-items: center; gap: 0.55rem; flex-wrap: wrap; }
+    .notification-list { display: flex; flex-direction: column; gap: 0.75rem; }
+    .notification-card { display: flex; justify-content: space-between; align-items: center; gap: 0.85rem; flex-wrap: wrap; padding: 0.95rem 1.1rem; transition: background-color 0.15s ease; }
+    .notification-card.unread { border-left: 4px solid var(--accent); background: var(--accent-soft); }
+    .notification-main { display: flex; align-items: flex-start; gap: 0.75rem; min-width: 0; flex: 1 1 220px; }
+    .notification-body { min-width: 0; }
+    .notification-message { margin: 0 0 0.25rem; color: var(--text-primary); font-size: 0.94rem; overflow-wrap: anywhere; }
+    .actor-link { font-weight: 700; color: var(--text-primary); margin-right: 0.25rem; }
+    .actor-link:hover { text-decoration: underline; }
+    .notification-time { color: var(--text-muted); font-size: 0.82rem; }
+    .notification-actions { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+    .unread-dot { width: 9px; height: 9px; border-radius: var(--radius-full); background: var(--accent); flex-shrink: 0; }
+    @media (max-width: 479px) { .notification-card { padding: 0.85rem; } }
+  `]
 })
 export class NotificationsComponent implements OnInit {
   private readonly notificationService = inject(NotificationService);

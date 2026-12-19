@@ -180,4 +180,16 @@ describe('SearchComponent', () => {
     expect(navigateSpy).not.toHaveBeenCalled();
     expect(searchServiceSpy.searchUsers).not.toHaveBeenCalled();
   });
+
+  it('renders shared avatar on post results and preserves accessible tab roles', () => {
+    const { fixture } = setup({ q: 'alice', tab: 'posts', page: '1' });
+    const compiled = fixture.nativeElement as HTMLElement;
+
+    const postsTab = compiled.querySelector('#tab-posts') as HTMLButtonElement;
+    const usersTab = compiled.querySelector('#tab-users') as HTMLButtonElement;
+    expect(postsTab.getAttribute('aria-selected')).toBe('true');
+    expect(usersTab.getAttribute('aria-selected')).toBe('false');
+    expect(compiled.querySelector('#panel-posts[role="tabpanel"]')).not.toBeNull();
+    expect(compiled.querySelector('.post-card app-avatar')).not.toBeNull();
+  });
 });

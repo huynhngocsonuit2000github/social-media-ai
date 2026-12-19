@@ -4,153 +4,245 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { UserProfile } from '../../core/models/auth.models';
 import { FriendshipStatus } from '../../core/models/friend.models';
-import { PostResponse } from '../../core/models/post.models';
+import { PostAudience, PostResponse } from '../../core/models/post.models';
 import { AuthService } from '../../core/services/auth.service';
 import { FriendService } from '../../core/services/friend.service';
 import { PostService } from '../../core/services/post.service';
+import { AvatarComponent } from '../../shared/components/avatar/avatar.component';
+import { EmptyStateComponent } from '../../shared/components/empty-state/empty-state.component';
+import { SkeletonComponent } from '../../shared/components/skeleton/skeleton.component';
 
 @Component({
   selector: 'app-profile',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, AvatarComponent, SkeletonComponent, EmptyStateComponent],
   template: `
-    <section class="profile-page">
+    <section class="social-page profile-page">
       @if (loadingProfile()) {
-        <div class="profile-card">
-          <p class="muted-text">Loading profile...</p>
-        </div>
+        <app-skeleton variant="card" [count]="1" />
       } @else if (profileError()) {
-        <div class="profile-card">
-          <p class="error-banner" role="alert">{{ profileError() }}</p>
+        <div class="social-card error-card">
+          <p class="social-banner social-banner-error" role="alert">{{ profileError() }}</p>
         </div>
       } @else if (profileUser(); as user) {
-        <article class="profile-card">
+        <article class="social-card profile-card">
           <div
             class="cover-banner"
             [class.has-cover]="!!user.coverUrl"
             [style.backgroundImage]="user.coverUrl ? 'url(' + user.coverUrl + ')' : null"
           ></div>
 
-          <div class="profile-header">
-            <div class="identity-summary">
-              @if (user.avatarUrl) {
-                <img class="avatar" [src]="user.avatarUrl" [alt]="user.displayName" />
-              } @else {
-                <div class="avatar avatar-fallback" aria-hidden="true">
-                  {{ user.displayName.charAt(0).toUpperCase() }}
+          <div class="profile-body">
+            <div class="profile-header">
+              <div class="identity-summary">
+                <div class="profile-avatar-wrap">
+                  <app-avatar
+                    [src]="user.avatarUrl"
+                    [name]="user.displayName || user.username"
+                    size="xl"
+                  />
+                </div>
+                <div class="identity-text">
+                  <h1>{{ user.displayName }}</h1>
+                  <p class="username">&#64;{{ user.username }}</p>
+                  @if (isOwnProfile()) {
+                    <p class="email">{{ user.email }}</p>
+                  }
+                </div>
+              </div>
+
+              @if (isOwnProfile()) {
+                <button type="button" class="social-btn social-btn-secondary social-btn-sm logout-btn" (click)="logout()">
+                  Log Out
+                </button>
+              } @else if (authService.isAuthenticated()) {
+                <div class="friend-actions">
+                  @switch (friendshipStatus()) {
+                    @case ('None') {
+                      <button
+                        type="button"
+                        class="social-btn social-btn-primary social-btn-sm friend-btn-primary"
+                        [disabled]="friendBusy()"
+                        (click)="sendFriendRequest(user.id)"
+                      >
+                        Add Friend
+                      </button>
+                    }
+                    @case ('PendingOutgoing') {
+                      <span class="social-badge">Request Sent</span>
+                      <button
+                        type="button"
+                        class="social-btn social-btn-secondary social-btn-sm"
+                        [disabled]="friendBusy()"
+                        (click)="cancelFriendRequest(user.id)"
+                      >
+                        Cancel Request
+                      </button>
+                    }
+                    @case ('PendingIncoming') {
+                      <button
+                        type="button"
+                        class="social-btn social-btn-primary social-btn-sm friend-btn-primary"
+                        [disabled]="friendBusy()"
+                        (click)="acceptFriendRequest(user.id)"
+                      >
+                        Accept
+                      </button>
+                      <button
+                        type="button"
+                        class="social-btn social-btn-secondary social-btn-sm"
+                        [disabled]="friendBusy()"
+                        (click)="rejectFriendRequest(user.id)"
+                      >
+                        Reject
+                      </button>
+                    }
+                    @case ('Accepted') {
+                      <span class="social-badge social-badge-accent">Friends</span>
+                      <button
+                        type="button"
+                        class="social-btn social-btn-danger social-btn-sm"
+                        [disabled]="friendBusy()"
+                        (click)="unfriendUser(user.id)"
+                      >
+                        Unfriend
+                      </button>
+                    }
+                  }
                 </div>
               }
-              <div>
-                <h1>{{ user.displayName }}</h1>
-                <p class="username">&#64;{{ user.username }}</p>
-                @if (isOwnProfile()) {
-                  <p class="email">{{ user.email }}</p>
-                }
-              </div>
             </div>
 
-            @if (isOwnProfile()) {
-              <button type="button" class="logout-btn" (click)="logout()">Log Out</button>
-            } @else if (authService.isAuthenticated()) {
-              <div class="friend-actions">
-                @switch (friendshipStatus()) {
-                  @case ('None') {
-                    <button type="button" class="friend-btn-primary" [disabled]="friendBusy()" (click)="sendFriendRequest(user.id)">
-                      Add Friend
-                    </button>
-                  }
-                  @case ('PendingOutgoing') {
-                    <button type="button" class="logout-btn" [disabled]="friendBusy()" (click)="cancelFriendRequest(user.id)">
-                      Cancel Request
-                    </button>
-                  }
-                  @case ('PendingIncoming') {
-                    <button type="button" class="friend-btn-primary" [disabled]="friendBusy()" (click)="acceptFriendRequest(user.id)">
-                      Accept
-                    </button>
-                    <button type="button" class="logout-btn" [disabled]="friendBusy()" (click)="rejectFriendRequest(user.id)">
-                      Reject
-                    </button>
-                  }
-                  @case ('Accepted') {
-                    <button type="button" class="logout-btn" [disabled]="friendBusy()" (click)="unfriendUser(user.id)">
-                      Unfriend
-                    </button>
-                  }
-                }
-              </div>
-            }
+            <div class="profile-about">
+              @if (user.bio) {
+                <p class="profile-bio">{{ user.bio }}</p>
+              } @else {
+                <p class="profile-bio muted-text">No bio added yet.</p>
+              }
+            </div>
           </div>
+        </article>
 
-          @if (user.bio) {
-            <p class="profile-bio">{{ user.bio }}</p>
-          } @else {
-            <p class="profile-bio muted-text">No bio added yet.</p>
-          }
-
-          @if (isOwnProfile()) {
+        @if (isOwnProfile()) {
+          <section class="social-card edit-card" aria-label="Edit profile">
             @if (statusMessage()) {
-              <p class="status-banner">{{ statusMessage() }}</p>
+              <p class="social-banner social-banner-success status-banner">{{ statusMessage() }}</p>
             }
             @if (errorMessage()) {
-              <p class="error-banner" role="alert">{{ errorMessage() }}</p>
+              <p class="social-banner social-banner-error error-banner" role="alert">{{ errorMessage() }}</p>
             }
 
             <form class="edit-form" (ngSubmit)="saveProfile()">
               <h2>Edit Profile</h2>
 
-              <label>
-                Display Name
-                <input type="text" name="displayName" [(ngModel)]="displayName" required maxlength="100" />
-              </label>
+              <div class="form-grid">
+                <label class="form-field">
+                  <span>Display Name</span>
+                  <input
+                    class="social-input"
+                    type="text"
+                    name="displayName"
+                    [(ngModel)]="displayName"
+                    required
+                    maxlength="100"
+                  />
+                </label>
 
-              <label>
-                Avatar URL
-                <input type="url" name="avatarUrl" [(ngModel)]="avatarUrl" maxlength="500" />
-              </label>
+                <label class="form-field">
+                  <span>Avatar URL</span>
+                  <input
+                    class="social-input"
+                    type="url"
+                    name="avatarUrl"
+                    [(ngModel)]="avatarUrl"
+                    maxlength="500"
+                    placeholder="https://..."
+                  />
+                </label>
 
-              <label>
-                Cover URL
-                <input type="url" name="coverUrl" [(ngModel)]="coverUrl" maxlength="500" />
-              </label>
+                <label class="form-field full-span">
+                  <span>Cover URL</span>
+                  <input
+                    class="social-input"
+                    type="url"
+                    name="coverUrl"
+                    [(ngModel)]="coverUrl"
+                    maxlength="500"
+                    placeholder="https://..."
+                  />
+                </label>
 
-              <label>
-                Bio
-                <textarea name="bio" [(ngModel)]="bio" rows="3" maxlength="500" placeholder="Tell people about yourself..."></textarea>
-              </label>
+                <label class="form-field full-span">
+                  <span>Bio</span>
+                  <textarea
+                    class="social-textarea"
+                    name="bio"
+                    [(ngModel)]="bio"
+                    rows="3"
+                    maxlength="500"
+                    placeholder="Tell people about yourself..."
+                  ></textarea>
+                </label>
+              </div>
 
-              <button type="submit" [disabled]="saving()">
-                {{ saving() ? 'Saving...' : 'Save Profile' }}
-              </button>
+              <div class="edit-form-footer">
+                <button type="submit" class="social-btn social-btn-primary" [disabled]="saving()">
+                  {{ saving() ? 'Saving...' : 'Save Profile' }}
+                </button>
+              </div>
             </form>
-          }
-        </article>
+          </section>
+        }
 
         <section class="timeline-section" aria-label="User timeline">
-          <h2>Timeline</h2>
+          <div class="timeline-header">
+            <h2>Timeline</h2>
+            <span class="social-badge">{{ timelinePosts().length }} {{ timelinePosts().length === 1 ? 'post' : 'posts' }}</span>
+          </div>
 
           @if (loadingTimeline()) {
-            <p class="muted-text">Loading posts...</p>
+            <app-skeleton variant="post" [count]="2" />
           } @else if (timelinePosts().length === 0) {
-            <div class="empty-timeline">
-              <p class="muted-text">No posts yet.</p>
-            </div>
+            <app-empty-state
+              title="No posts yet"
+              message="Posts published on this profile timeline will appear here."
+            />
           } @else {
             <div class="timeline-list">
               @for (post of timelinePosts(); track post.id) {
-                <article class="timeline-post">
-                  <div class="post-meta">
-                    <strong>{{ post.authorDisplayName }}</strong>
-                    <span class="muted-text">&#64;{{ post.authorUsername }}</span>
-                    <span class="muted-text">&middot; {{ post.createdAtUtc | date:'medium' }}</span>
-                    @if (post.isEdited) {
-                      <span class="edited-badge">(edited)</span>
-                    }
-                  </div>
-                  <p class="post-content">{{ post.content }}</p>
-                  <div class="post-stats muted-text">
-                    <span>{{ post.likeCount }} likes</span>
-                    <span>{{ post.commentCount }} comments</span>
+                <article class="social-card timeline-post">
+                  <header class="post-card-header">
+                    <div class="post-author-row">
+                      <app-avatar
+                        [src]="user.avatarUrl"
+                        [name]="post.authorDisplayName || post.authorUsername"
+                        size="md"
+                      />
+                      <div class="post-author-info">
+                        <div class="post-author-name">
+                          <strong>{{ post.authorDisplayName }}</strong>
+                          <span class="post-handle">&#64;{{ post.authorUsername }}</span>
+                        </div>
+                        <div class="post-meta-line">
+                          <time [attr.datetime]="post.createdAtUtc">
+                            {{ post.createdAtUtc | date: 'medium' }}
+                          </time>
+                          @if (post.isEdited) {
+                            <span class="edited-badge">&middot; (edited)</span>
+                          }
+                          @if (post.audience) {
+                            <span class="social-badge">{{ formatAudience(post.audience) }}</span>
+                          }
+                        </div>
+                      </div>
+                    </div>
+                  </header>
+
+                  <p class="post-body-text post-content">{{ post.content }}</p>
+
+                  <div class="post-stats-row">
+                    <span>{{ post.likeCount }} {{ post.likeCount === 1 ? 'like' : 'likes' }}</span>
+                    <span>{{ post.commentCount }} {{ post.commentCount === 1 ? 'comment' : 'comments' }}</span>
                   </div>
                 </article>
               }
@@ -161,166 +253,33 @@ import { PostService } from '../../core/services/post.service';
     </section>
   `,
   styles: [`
-    .profile-page {
-      max-width: 680px;
-      margin: 2rem auto;
-      padding: 0 1rem;
-      display: flex;
-      flex-direction: column;
-      gap: 1.5rem;
-    }
-    .profile-card {
-      padding: 1.5rem;
-      border: 1px solid var(--border-color);
-      border-radius: var(--radius-md);
-      background: var(--bg-surface);
-      box-shadow: var(--shadow-sm);
-      overflow: hidden;
-    }
-    .cover-banner {
-      height: 160px;
-      margin: -1.5rem -1.5rem 1rem;
-      background: linear-gradient(135deg, #0f172a 0%, #334155 100%);
-      background-size: cover;
-      background-position: center;
-    }
-    .profile-header {
-      display: flex;
-      justify-content: space-between;
-      align-items: flex-start;
-      gap: 1rem;
-      margin-bottom: 1rem;
-    }
-    .identity-summary {
-      display: flex;
-      gap: 1rem;
-      align-items: center;
-    }
-    .identity-summary h1 {
-      margin: 0 0 0.2rem;
-      font-size: 1.35rem;
-    }
-    .username, .email {
-      margin: 0;
-      font-size: 0.9rem;
-      color: var(--text-secondary, #64748b);
-    }
-    .avatar {
-      width: 68px;
-      height: 68px;
-      border-radius: 50%;
-      object-fit: cover;
-      border: 2px solid var(--bg-surface);
-    }
-    .avatar-fallback {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      background: #0f172a;
-      color: #fff;
-      font-weight: 700;
-      font-size: 1.4rem;
-    }
-    .profile-bio {
-      margin: 0 0 1.25rem;
-      line-height: 1.5;
-      white-space: pre-wrap;
-    }
-    .edit-form {
-      border-top: 1px solid var(--border-color);
-      padding-top: 1.25rem;
-    }
-    .edit-form h2 {
-      margin: 0 0 1rem;
-      font-size: 1.05rem;
-    }
-    label {
-      display: block;
-      margin-bottom: 1rem;
-      font-weight: 500;
-    }
-    input, textarea {
-      display: block;
-      width: 100%;
-      margin-top: 0.25rem;
-      padding: 0.5rem 0.65rem;
-      border: 1px solid var(--border-strong);
-      border-radius: var(--radius-sm);
-      background: var(--bg-page);
-      color: var(--text-primary);
-      box-sizing: border-box;
-      font-family: inherit;
-    }
-    button[type="submit"] {
-      padding: 0.6rem 1.2rem;
-      border: none;
-      border-radius: 4px;
-      background: #0f172a;
-      color: #fff;
-      font-weight: 600;
-      cursor: pointer;
-    }
-    .logout-btn {
-      padding: 0.45rem 0.9rem;
-      border: 1px solid #94a3b8;
-      border-radius: 4px;
-      background: #fff;
-      cursor: pointer;
-    }
-    .status-banner {
-      padding: 0.6rem;
-      margin-bottom: 1rem;
-      border-radius: 4px;
-      background: #dcfce7;
-      color: #166534;
-    }
-    .error-banner {
-      padding: 0.6rem;
-      margin-bottom: 1rem;
-      border-radius: 4px;
-      background: #fee2e2;
-      color: #991b1b;
-    }
-    .timeline-section h2 {
-      margin: 0 0 0.75rem;
-      font-size: 1.15rem;
-    }
-    .timeline-list {
-      display: flex;
-      flex-direction: column;
-      gap: 0.85rem;
-    }
-    .timeline-post, .empty-timeline {
-      padding: 1rem;
-      border: 1px solid var(--border-color);
-      border-radius: var(--radius-md);
-      background: var(--bg-surface);
-    }
-    .post-meta {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 0.4rem;
-      align-items: baseline;
-      margin-bottom: 0.5rem;
-      font-size: 0.9rem;
-    }
-    .post-content {
-      margin: 0 0 0.65rem;
-      white-space: pre-wrap;
-      line-height: 1.5;
-    }
-    .post-stats {
-      display: flex;
-      gap: 1rem;
-      font-size: 0.85rem;
-    }
-    .muted-text {
-      color: var(--text-secondary, #64748b);
-    }
-    .edited-badge {
-      font-size: 0.8rem;
-      color: var(--text-secondary, #64748b);
-    }
+    .profile-card { overflow: hidden; }
+    .error-card, .edit-card { padding: 1.1rem 1.2rem; }
+    .cover-banner { height: 170px; background: var(--cover-gradient); background-size: cover; background-position: center; }
+    .profile-body { padding: 0 1.2rem 1.2rem; }
+    .profile-header { display: flex; justify-content: space-between; align-items: flex-end; gap: 0.9rem; flex-wrap: wrap; padding-bottom: 0.9rem; border-bottom: 1px solid var(--border-subtle); }
+    .identity-summary { display: flex; align-items: flex-end; gap: 0.95rem; min-width: 0; flex-wrap: wrap; }
+    .profile-avatar-wrap { margin-top: -46px; }
+    .identity-text { padding-top: 0.5rem; min-width: 0; }
+    .identity-text h1 { margin: 0; font-size: 1.4rem; line-height: 1.25; color: var(--text-primary); overflow-wrap: anywhere; }
+    .username, .email { margin: 0.12rem 0 0; font-size: 0.88rem; color: var(--text-muted); overflow-wrap: anywhere; }
+    .friend-actions { display: flex; align-items: center; gap: 0.45rem; flex-wrap: wrap; }
+    .profile-about { padding-top: 0.9rem; }
+    .profile-bio { margin: 0; font-size: 0.95rem; line-height: 1.55; color: var(--text-primary); white-space: pre-wrap; overflow-wrap: anywhere; }
+    .muted-text { color: var(--text-muted); }
+    .edit-card .social-banner { margin-bottom: 0.9rem; }
+    .edit-form h2 { margin: 0 0 0.9rem; font-size: 1.05rem; color: var(--text-primary); }
+    .form-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.85rem; }
+    .form-field { display: flex; flex-direction: column; gap: 0.3rem; font-size: 0.88rem; font-weight: 600; color: var(--text-secondary); }
+    .edit-form-footer { display: flex; justify-content: flex-end; margin-top: 1rem; }
+    .timeline-section { display: flex; flex-direction: column; gap: 0.85rem; }
+    .timeline-header { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; }
+    .timeline-header h2 { margin: 0; font-size: 1.12rem; color: var(--text-primary); }
+    .timeline-list { display: flex; flex-direction: column; gap: 0.85rem; }
+    .timeline-post { padding: 1rem 1.1rem; }
+    .edited-badge { color: var(--text-muted); }
+    @media (max-width: 479px) { .cover-banner { height: 128px; } .profile-body, .edit-card { padding-left: 0.9rem; padding-right: 0.9rem; } .timeline-post { padding: 0.9rem; } }
+    @media (min-width: 640px) { .form-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .full-span { grid-column: 1 / -1; } }
   `]
 })
 export class ProfileComponent implements OnInit {
@@ -352,6 +311,17 @@ export class ProfileComponent implements OnInit {
     const current = this.authService.currentUser();
     return !!profile && !!current && profile.id === current.id;
   });
+
+  formatAudience(audience: PostAudience | undefined): string {
+    switch (audience) {
+      case 'Friends':
+        return 'Friends';
+      case 'OnlyMe':
+        return 'Only Me';
+      default:
+        return 'Public';
+    }
+  }
 
   ngOnInit(): void {
     this.route.paramMap.subscribe((params) => {

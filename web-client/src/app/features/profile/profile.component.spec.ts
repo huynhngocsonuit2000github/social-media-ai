@@ -44,7 +44,12 @@ describe('ProfileComponent', () => {
     };
 
     const friendServiceSpy = {
-      getStatus: vi.fn(() => of({ status: 'None' }))
+      getStatus: vi.fn(() => of({ status: 'None' })),
+      sendRequest: vi.fn(() => of({ status: 'PendingOutgoing' })),
+      acceptRequest: vi.fn(() => of({ status: 'Accepted' })),
+      rejectRequest: vi.fn(() => of({ status: 'None' })),
+      cancelRequest: vi.fn(() => of({ status: 'None' })),
+      unfriend: vi.fn(() => of({ status: 'None' }))
     };
 
     const postServiceSpy = {
@@ -62,7 +67,8 @@ describe('ProfileComponent', () => {
               isEdited: false,
               commentCount: 1,
               likeCount: 2,
-              isLikedByCurrentUser: false
+              isLikedByCurrentUser: false,
+              audience: 'Public' as const
             }
           ],
           totalCount: 1
@@ -70,6 +76,7 @@ describe('ProfileComponent', () => {
       )
     };
 
+    TestBed.resetTestingModule();
     TestBed.configureTestingModule({
       imports: [ProfileComponent],
       providers: [
@@ -88,25 +95,39 @@ describe('ProfileComponent', () => {
 
     const fixture: ComponentFixture<ProfileComponent> = TestBed.createComponent(ProfileComponent);
     fixture.detectChanges();
-    return { fixture, authServiceSpy, postServiceSpy };
+    return { fixture, authServiceSpy, friendServiceSpy, postServiceSpy };
   }
 
-  it('shows edit form and timeline for own profile', () => {
-    const { fixture, postServiceSpy } = setupTestBed(null);
+  it('shows edit form, shared avatar, and timeline for own profile', () => {
+    const { fixture, authServiceSpy, postServiceSpy } = setupTestBed(null);
     const compiled = fixture.nativeElement as HTMLElement;
 
     expect(compiled.querySelector('form.edit-form')).not.toBeNull();
+    expect(compiled.querySelector('app-avatar')).not.toBeNull();
     expect(compiled.querySelector('.timeline-post')?.textContent).toContain('Timeline post');
     expect(postServiceSpy.getFeed).toHaveBeenCalledWith(50, 0, ownerUser.id);
+
+    fixture.componentInstance.saveProfile();
+    fixture.detectChanges();
+    expect(authServiceSpy.updateProfile).toHaveBeenCalledTimes(1);
+    expect(compiled.querySelector('.status-banner')?.textContent).toContain('Profile updated.');
   });
 
-  it('hides edit form and loads target user timeline when viewing another user profile', () => {
-    const { fixture, authServiceSpy, postServiceSpy } = setupTestBed(otherUser.id);
+  it('hides edit form, loads target user timeline, and sends friend request on another user profile', () => {
+    const { fixture, authServiceSpy, friendServiceSpy, postServiceSpy } = setupTestBed(otherUser.id);
     const compiled = fixture.nativeElement as HTMLElement;
 
     expect(authServiceSpy.getUserProfile).toHaveBeenCalledWith(otherUser.id);
     expect(compiled.querySelector('form.edit-form')).toBeNull();
     expect(compiled.querySelector('h1')?.textContent).toContain('Bob');
     expect(postServiceSpy.getFeed).toHaveBeenCalledWith(50, 0, otherUser.id);
+
+    const addBtn = compiled.querySelector('.friend-btn-primary') as HTMLButtonElement;
+    expect(addBtn.textContent).toContain('Add Friend');
+    addBtn.click();
+    fixture.detectChanges();
+
+    expect(friendServiceSpy.sendRequest).toHaveBeenCalledWith(otherUser.id);
+    expect(compiled.textContent).toContain('Cancel Request');
   });
 });

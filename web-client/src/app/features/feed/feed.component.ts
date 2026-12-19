@@ -14,36 +14,54 @@ import { SkeletonComponent } from '../../shared/components/skeleton/skeleton.com
   standalone: true,
   imports: [CommonModule, FormsModule, RouterLink, AvatarComponent, SkeletonComponent, EmptyStateComponent],
   template: `
-    <section class="feed-container">
-      <header class="feed-header">
+    <section class="social-page feed-container">
+      <header class="social-page-header feed-header">
         <div>
           <h1>News Feed</h1>
-          <p class="subtitle">Latest posts from the community</p>
+          <p class="social-subtitle">Latest posts from people across the community</p>
         </div>
-        <button type="button" class="btn-secondary" (click)="loadFeed()" [disabled]="loading()">
+        <button
+          type="button"
+          class="social-btn social-btn-secondary social-btn-sm"
+          (click)="loadFeed()"
+          [disabled]="loading()"
+        >
           {{ loading() ? 'Refreshing...' : 'Refresh' }}
         </button>
       </header>
 
       @if (authService.isAuthenticated()) {
-        <form class="composer-card" (ngSubmit)="createPost()">
-          <label for="new-post-content" class="sr-only">Share a post</label>
-          <textarea
-            id="new-post-content"
-            name="newPostContent"
-            rows="3"
-            maxlength="2000"
-            [(ngModel)]="newContent"
-            placeholder="What's on your mind?"
-            [disabled]="submitting()"
-          ></textarea>
+        <form class="social-card composer-card" (ngSubmit)="createPost()" aria-label="Create a post">
+          <div class="composer-top">
+            <app-avatar
+              [src]="authService.currentUser()?.avatarUrl"
+              [name]="authService.currentUser()?.displayName || authService.currentUser()?.username || 'User'"
+              size="md"
+            />
+            <div class="composer-field">
+              <label for="new-post-content" class="sr-only">Share a post</label>
+              <textarea
+                id="new-post-content"
+                name="newPostContent"
+                class="social-textarea composer-textarea"
+                rows="3"
+                maxlength="2000"
+                [(ngModel)]="newContent"
+                placeholder="What's on your mind?"
+                [disabled]="submitting()"
+              ></textarea>
+            </div>
+          </div>
+
+          <div class="social-divider" aria-hidden="true"></div>
+
           <div class="composer-footer">
             <div class="composer-controls">
               <label for="new-post-audience" class="sr-only">Post audience</label>
               <select
                 id="new-post-audience"
                 name="newPostAudience"
-                class="audience-select"
+                class="social-select audience-select"
                 [(ngModel)]="newAudience"
                 [disabled]="submitting()"
               >
@@ -53,19 +71,23 @@ import { SkeletonComponent } from '../../shared/components/skeleton/skeleton.com
               </select>
               <span class="char-count">{{ newContent.trim().length }} / 2000</span>
             </div>
-            <button type="submit" class="btn-primary" [disabled]="submitting() || !newContent.trim()">
+            <button
+              type="submit"
+              class="social-btn social-btn-primary"
+              [disabled]="submitting() || !newContent.trim()"
+            >
               {{ submitting() ? 'Posting...' : 'Post' }}
             </button>
           </div>
         </form>
       } @else {
-        <div class="info-banner">
-          <a routerLink="/login">Sign in</a> or <a routerLink="/register">create an account</a> to publish, edit, or delete posts.
+        <div class="social-banner social-banner-info">
+          <a routerLink="/login">Sign in</a> or <a routerLink="/register">create an account</a> to publish, like, edit, or comment on posts.
         </div>
       }
 
       @if (errorMessage()) {
-        <div class="error-banner" role="alert">
+        <div class="social-banner social-banner-error" role="alert">
           {{ errorMessage() }}
         </div>
       }
@@ -81,27 +103,60 @@ import { SkeletonComponent } from '../../shared/components/skeleton/skeleton.com
 
       <div class="post-list">
         @for (post of posts(); track post.id) {
-          <article class="post-card">
-            <header class="post-header">
-              <div class="post-author">
-                <app-avatar [name]="post.authorDisplayName || post.authorUsername" size="md" />
-                <div>
-                  <strong>{{ post.authorDisplayName }}</strong>
-                  <span class="username">@{{ post.authorUsername }}</span>
+          <article class="social-card post-card">
+            <header class="post-card-header">
+              <div class="post-author-row">
+                <a [routerLink]="['/users', post.authorId]" [attr.aria-label]="'View ' + (post.authorDisplayName || post.authorUsername) + ' profile'">
+                  <app-avatar [name]="post.authorDisplayName || post.authorUsername" size="md" />
+                </a>
+                <div class="post-author-info">
+                  <div class="post-author-name">
+                    <a class="post-author-link" [routerLink]="['/users', post.authorId]">
+                      {{ post.authorDisplayName }}
+                    </a>
+                    <span class="post-handle">&#64;{{ post.authorUsername }}</span>
+                  </div>
+                  <div class="post-meta-line">
+                    <time [attr.datetime]="post.createdAtUtc">
+                      {{ post.createdAtUtc | date: 'medium' }}
+                    </time>
+                    @if (post.isEdited) {
+                      <span>&middot; Edited</span>
+                    }
+                    <span class="social-badge audience-badge" [attr.data-audience]="post.audience">
+                      {{ formatAudience(post.audience) }}
+                    </span>
+                  </div>
                 </div>
               </div>
-              <time class="timestamp" [attr.datetime]="post.createdAtUtc">
-                {{ post.createdAtUtc | date: 'medium' }}
-                @if (post.isEdited) {
-                  <span>(edited)</span>
-                }
-                <span class="audience-badge" [attr.data-audience]="post.audience">{{ formatAudience(post.audience) }}</span>
-              </time>
+
+              @if (isOwner(post) && editingPostId() !== post.id) {
+                <div class="post-owner-actions">
+                  <button
+                    type="button"
+                    class="social-btn social-btn-ghost social-btn-sm"
+                    (click)="startEdit(post)"
+                  >
+                    Edit
+                  </button>
+                  <button
+                    type="button"
+                    class="social-btn social-btn-danger social-btn-sm"
+                    (click)="deletePost(post.id)"
+                    [disabled]="deletingPostId() === post.id"
+                  >
+                    {{ deletingPostId() === post.id ? 'Deleting...' : 'Delete' }}
+                  </button>
+                </div>
+              }
             </header>
 
             @if (editingPostId() === post.id) {
               <div class="edit-box">
+                <label class="sr-only" [attr.for]="'edit-post-' + post.id">Edit post content</label>
                 <textarea
+                  [id]="'edit-post-' + post.id"
+                  class="social-textarea"
                   rows="3"
                   maxlength="2000"
                   [(ngModel)]="editContent"
@@ -110,7 +165,7 @@ import { SkeletonComponent } from '../../shared/components/skeleton/skeleton.com
                 ></textarea>
                 <div class="edit-actions">
                   <select
-                    class="audience-select"
+                    class="social-select audience-select"
                     [(ngModel)]="editAudience"
                     [ngModelOptions]="{ standalone: true }"
                     [disabled]="savingEdit()"
@@ -120,67 +175,92 @@ import { SkeletonComponent } from '../../shared/components/skeleton/skeleton.com
                     <option value="Friends">Friends</option>
                     <option value="OnlyMe">Only Me</option>
                   </select>
-                  <button
-                    type="button"
-                    class="btn-primary"
-                    (click)="saveEdit(post.id)"
-                    [disabled]="savingEdit() || !editContent.trim()"
-                  >
-                    {{ savingEdit() ? 'Saving...' : 'Save' }}
-                  </button>
-                  <button type="button" class="btn-secondary" (click)="cancelEdit()" [disabled]="savingEdit()">
-                    Cancel
-                  </button>
+                  <div class="edit-btn-group">
+                    <button
+                      type="button"
+                      class="social-btn social-btn-secondary social-btn-sm"
+                      (click)="cancelEdit()"
+                      [disabled]="savingEdit()"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      class="social-btn social-btn-primary social-btn-sm"
+                      (click)="saveEdit(post.id)"
+                      [disabled]="savingEdit() || !editContent.trim()"
+                    >
+                      {{ savingEdit() ? 'Saving...' : 'Save' }}
+                    </button>
+                  </div>
                 </div>
               </div>
             } @else {
-              <p class="post-content">{{ post.content }}</p>
+              <p class="post-body-text post-content">{{ post.content }}</p>
             }
+
+            <div class="post-stats-row">
+              <span>{{ post.likeCount }} {{ post.likeCount === 1 ? 'like' : 'likes' }}</span>
+              <span>{{ post.commentCount }} {{ post.commentCount === 1 ? 'comment' : 'comments' }}</span>
+            </div>
 
             <footer class="post-actions">
               <button
                 type="button"
-                class="btn-like"
+                class="action-btn btn-like"
                 [class.liked]="post.isLikedByCurrentUser"
                 (click)="toggleLike(post)"
                 [disabled]="!authService.isAuthenticated() || likingPostId() === post.id"
                 [attr.aria-pressed]="post.isLikedByCurrentUser"
               >
-                {{ post.isLikedByCurrentUser ? 'Unlike' : 'Like' }} ({{ post.likeCount }})
+                <svg class="social-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                  <path d="M7 11v9H4a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1h3Zm0 0 4-7a2 2 0 0 1 3 1.7V10h4.5a2 2 0 0 1 1.9 2.5l-1.5 6A2 2 0 0 1 17 20H7" stroke-linejoin="round" />
+                </svg>
+                <span>{{ post.isLikedByCurrentUser ? 'Unlike' : 'Like' }}</span>
               </button>
-              <button type="button" class="btn-link" (click)="toggleComments(post.id)">
-                {{ isCommentsExpanded(post.id) ? 'Hide comments' : 'Comments' }} ({{ post.commentCount }})
+
+              <button
+                type="button"
+                class="action-btn btn-comment"
+                [class.active]="isCommentsExpanded(post.id)"
+                (click)="toggleComments(post.id)"
+                [attr.aria-expanded]="isCommentsExpanded(post.id)"
+              >
+                <svg class="social-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                  <path d="M21 12a8 8 0 0 1-8 8H7l-4 3v-7a8 8 0 1 1 18-4Z" stroke-linejoin="round" />
+                </svg>
+                <span>{{ isCommentsExpanded(post.id) ? 'Hide comments' : 'Comments' }}</span>
               </button>
-              @if (isOwner(post) && editingPostId() !== post.id) {
-                <button type="button" class="btn-link" (click)="startEdit(post)">Edit</button>
-                <button
-                  type="button"
-                  class="btn-link danger"
-                  (click)="deletePost(post.id)"
-                  [disabled]="deletingPostId() === post.id"
-                >
-                  {{ deletingPostId() === post.id ? 'Deleting...' : 'Delete' }}
-                </button>
-              }
             </footer>
+
             @if (isCommentsExpanded(post.id)) {
               <section class="comments-section" aria-label="Comments">
                 @if (loadingCommentsPostId() === post.id) {
                   <p class="comments-empty">Loading comments...</p>
                 } @else if ((commentsByPostId()[post.id] ?? []).length === 0) {
-                  <p class="comments-empty">No comments yet.</p>
+                  <p class="comments-empty">No comments yet. Start the conversation below.</p>
                 } @else {
                   <ul class="comment-list">
                     @for (comment of commentsByPostId()[post.id] ?? []; track comment.id) {
                       <li class="comment-item">
-                        <div class="comment-meta">
-                          <strong>{{ comment.authorDisplayName }}</strong>
-                          <span class="username">@{{ comment.authorUsername }}</span>
-                          <time class="timestamp" [attr.datetime]="comment.createdAtUtc">
+                        <app-avatar
+                          [name]="comment.authorDisplayName || comment.authorUsername"
+                          size="sm"
+                        />
+                        <div class="comment-body">
+                          <div class="comment-bubble">
+                            <div class="comment-meta">
+                              <a class="comment-author" [routerLink]="['/users', comment.authorId]">
+                                {{ comment.authorDisplayName }}
+                              </a>
+                              <span class="post-handle">&#64;{{ comment.authorUsername }}</span>
+                            </div>
+                            <p class="comment-content">{{ comment.content }}</p>
+                          </div>
+                          <time class="comment-time" [attr.datetime]="comment.createdAtUtc">
                             {{ comment.createdAtUtc | date: 'short' }}
                           </time>
                         </div>
-                        <p class="comment-content">{{ comment.content }}</p>
                       </li>
                     }
                   </ul>
@@ -188,18 +268,25 @@ import { SkeletonComponent } from '../../shared/components/skeleton/skeleton.com
 
                 @if (authService.isAuthenticated()) {
                   <form class="comment-form" (ngSubmit)="submitComment(post.id)">
+                    <app-avatar
+                      [src]="authService.currentUser()?.avatarUrl"
+                      [name]="authService.currentUser()?.displayName || authService.currentUser()?.username || 'User'"
+                      size="sm"
+                    />
                     <input
                       type="text"
+                      class="social-input comment-input"
                       maxlength="1000"
                       [ngModel]="commentDrafts()[post.id] ?? ''"
                       (ngModelChange)="updateCommentDraft(post.id, $event)"
                       [ngModelOptions]="{ standalone: true }"
                       placeholder="Write a comment..."
+                      aria-label="Write a comment"
                       [disabled]="submittingCommentPostId() === post.id"
                     />
                     <button
                       type="submit"
-                      class="btn-secondary"
+                      class="social-btn social-btn-primary social-btn-sm"
                       [disabled]="submittingCommentPostId() === post.id || !(commentDrafts()[post.id] ?? '').trim()"
                     >
                       {{ submittingCommentPostId() === post.id ? 'Sending...' : 'Comment' }}
@@ -211,12 +298,13 @@ import { SkeletonComponent } from '../../shared/components/skeleton/skeleton.com
           </article>
         }
       </div>
+
       @if (hasMore()) {
         <div #scrollSentinel class="feed-pagination">
           @if (loadingMore()) {
             <app-skeleton variant="post" [count]="1" />
           } @else {
-            <button type="button" class="btn-secondary" (click)="loadMore()">
+            <button type="button" class="social-btn social-btn-secondary" (click)="loadMore()">
               Load more posts
             </button>
           }
@@ -225,231 +313,35 @@ import { SkeletonComponent } from '../../shared/components/skeleton/skeleton.com
     </section>
   `,
   styles: [`
-    .feed-container {
-      max-width: 720px;
-      margin: 0 auto;
-      display: flex;
-      flex-direction: column;
-      gap: 1rem;
-    }
-    .feed-header {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 1rem;
-    }
-    .feed-header h1 {
-      margin: 0;
-    }
-    .subtitle {
-      margin: 0.25rem 0 0;
-      color: #64748b;
-    }
-    .composer-card, .post-card {
-      background: #ffffff;
-      border: 1px solid #e2e8f0;
-      border-radius: 10px;
-      padding: 1rem;
-    }
-    .comments-section {
-      margin-top: 0.75rem;
-      padding-top: 0.75rem;
-      border-top: 1px solid #e2e8f0;
-      display: flex;
-      flex-direction: column;
-      gap: 0.6rem;
-    }
-    .comment-list {
-      list-style: none;
-      margin: 0;
-      padding: 0;
-      display: flex;
-      flex-direction: column;
-      gap: 0.5rem;
-    }
-    .comment-item {
-      background: #f8fafc;
-      border-radius: 8px;
-      padding: 0.5rem 0.75rem;
-    }
-    .comment-meta {
-      display: flex;
-      align-items: center;
-      gap: 0.4rem;
-      font-size: 0.85rem;
-    }
-    .comment-content {
-      margin: 0.25rem 0 0;
-      font-size: 0.92rem;
-      white-space: pre-wrap;
-    }
-    .comments-empty {
-      margin: 0;
-      color: #64748b;
-      font-size: 0.9rem;
-    }
-    .comment-form {
-      display: flex;
-      gap: 0.5rem;
-    }
-    .comment-form input {
-      flex: 1;
-      padding: 0.45rem 0.65rem;
-      border: 1px solid #cbd5e1;
-      border-radius: 6px;
-      font: inherit;
-    }
-    .composer-card textarea, .edit-box textarea {
-      width: 100%;
-      box-sizing: border-box;
-      padding: 0.75rem;
-      border: 1px solid #cbd5e1;
-      border-radius: 8px;
-      font: inherit;
-      resize: vertical;
-    }
-    .composer-footer, .edit-actions {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      margin-top: 0.75rem;
-      gap: 0.5rem;
-    }
-    .composer-controls {
-      display: flex;
-      align-items: center;
-      gap: 0.75rem;
-    }
-    .audience-select {
-      padding: 0.35rem 0.6rem;
-      border: 1px solid #cbd5e1;
-      border-radius: 6px;
-      font: inherit;
-      font-size: 0.85rem;
-      background: #ffffff;
-    }
-    .audience-badge {
-      display: inline-block;
-      margin-left: 0.5rem;
-      padding: 0.1rem 0.45rem;
-      border-radius: 9999px;
-      background: #f1f5f9;
-      color: #475569;
-      font-size: 0.75rem;
-      font-weight: 500;
-    }
-    .char-count {
-      font-size: 0.85rem;
-      color: #64748b;
-    }
-    .post-list {
-      display: flex;
-      flex-direction: column;
-      gap: 0.75rem;
-    }
-    .post-header {
-      display: flex;
-      justify-content: space-between;
-      align-items: baseline;
-      gap: 0.5rem;
-      flex-wrap: wrap;
-    }
-    .post-author {
-      display: flex;
-      align-items: center;
-      gap: 0.65rem;
-    }
-    .feed-pagination {
-      display: flex;
-      justify-content: center;
-      padding: 0.5rem 0 1rem;
-    }
-    .username, .timestamp {
-      color: #64748b;
-      font-size: 0.85rem;
-      margin-left: 0.35rem;
-    }
-    .post-content {
-      margin: 0.75rem 0 0;
-      white-space: pre-wrap;
-      word-break: break-word;
-    }
-    .post-actions {
-      display: flex;
-      gap: 1rem;
-      margin-top: 0.75rem;
-    }
-    .btn-primary {
-      background: #2563eb;
-      color: #ffffff;
-      border: none;
-      border-radius: 6px;
-      padding: 0.5rem 1rem;
-      cursor: pointer;
-    }
-    .btn-secondary {
-      background: #f1f5f9;
-      color: #0f172a;
-      border: 1px solid #cbd5e1;
-      border-radius: 6px;
-      padding: 0.5rem 0.9rem;
-      cursor: pointer;
-    }
-    .btn-link {
-      background: none;
-      border: none;
-      color: #2563eb;
-      padding: 0;
-      cursor: pointer;
-      font-size: 0.9rem;
-    }
-    .btn-link.danger {
-      color: #dc2626;
-    }
-    .error-banner {
-      background: #fef2f2;
-      border: 1px solid #fecaca;
-      color: #991b1b;
-      padding: 0.75rem 1rem;
-      border-radius: 8px;
-    }
-    .info-banner {
-      background: #f8fafc;
-      border: 1px solid #e2e8f0;
-      padding: 0.75rem 1rem;
-      border-radius: 8px;
-    }
-    .empty-state {
-      color: #64748b;
-      text-align: center;
-      padding: 1.5rem 0;
-    }
-    .sr-only {
-      position: absolute;
-      width: 1px;
-      height: 1px;
-      overflow: hidden;
-      clip: rect(0, 0, 0, 0);
-    }
-    .btn-like {
-      background: #f1f5f9;
-      color: #334155;
-      border: 1px solid #cbd5e1;
-      border-radius: 9999px;
-      padding: 0.25rem 0.75rem;
-      font-size: 0.875rem;
-      cursor: pointer;
-    }
-    .btn-like.liked {
-      background: #dbeafe;
-      color: #1d4ed8;
-      border-color: #93c5fd;
-      font-weight: 600;
-    }
-    .btn-like:disabled {
-      opacity: 0.6;
-      cursor: not-allowed;
-    }
+    .composer-card, .post-card { padding: 1rem 1.1rem; }
+    .composer-top { display: flex; align-items: flex-start; gap: 0.75rem; }
+    .composer-field { flex: 1; min-width: 0; }
+    .composer-textarea { resize: vertical; min-height: 76px; border-radius: var(--radius-lg); }
+    .composer-footer, .edit-actions { display: flex; justify-content: space-between; align-items: center; gap: 0.65rem; flex-wrap: wrap; }
+    .composer-controls, .edit-btn-group, .post-owner-actions { display: flex; align-items: center; gap: 0.45rem; flex-wrap: wrap; }
+    .char-count { font-size: 0.82rem; color: var(--text-muted); }
+    .post-list { display: flex; flex-direction: column; gap: 0.9rem; }
+    .edit-box { margin-top: 0.75rem; display: flex; flex-direction: column; gap: 0.65rem; }
+    .post-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.35rem; margin-top: 0.55rem; padding-top: 0.45rem; border-top: 1px solid var(--border-subtle); }
+    .action-btn { display: inline-flex; align-items: center; justify-content: center; gap: 0.45rem; padding: 0.5rem 0.65rem; border: none; border-radius: var(--radius-sm); background: transparent; color: var(--text-secondary); font-size: 0.9rem; font-weight: 600; cursor: pointer; transition: background-color 0.15s ease, color 0.15s ease; }
+    .action-btn:hover:not(:disabled) { background: var(--bg-hover-soft); color: var(--text-primary); }
+    .action-btn:disabled { opacity: 0.55; cursor: not-allowed; }
+    .btn-like.liked, .btn-comment.active { color: var(--accent); background: var(--accent-soft); }
+    .comments-section { margin-top: 0.65rem; padding-top: 0.75rem; border-top: 1px solid var(--border-subtle); display: flex; flex-direction: column; gap: 0.7rem; }
+    .comment-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.6rem; }
+    .comment-item { display: flex; align-items: flex-start; gap: 0.55rem; }
+    .comment-body { flex: 1; min-width: 0; }
+    .comment-bubble { background: var(--bg-subtle); border-radius: var(--radius-lg); padding: 0.5rem 0.8rem; }
+    .comment-meta { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0.35rem; font-size: 0.85rem; }
+    .comment-author { font-weight: 700; color: var(--text-primary); }
+    .comment-author:hover { text-decoration: underline; }
+    .comment-content { margin: 0.2rem 0 0; font-size: 0.9rem; color: var(--text-primary); white-space: pre-wrap; overflow-wrap: anywhere; }
+    .comment-time { display: inline-block; margin: 0.2rem 0 0 0.6rem; font-size: 0.76rem; color: var(--text-muted); }
+    .comments-empty { margin: 0; color: var(--text-muted); font-size: 0.88rem; }
+    .comment-form { display: flex; align-items: center; gap: 0.5rem; }
+    .comment-input { flex: 1; min-width: 0; border-radius: var(--radius-full); padding: 0.45rem 0.85rem; font-size: 0.9rem; }
+    .feed-pagination { display: flex; justify-content: center; padding: 0.5rem 0 1rem; }
+    @media (max-width: 479px) { .composer-card, .post-card { padding: 0.85rem; } .comment-form { flex-wrap: wrap; } }
   `]
 })
 export class FeedComponent implements OnInit, AfterViewInit, OnDestroy {

@@ -1,51 +1,120 @@
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
+import { vi } from 'vitest';
 import { App } from './app';
+import { UserProfile } from './core/models/auth.models';
+import { AuthService } from './core/services/auth.service';
 
 describe('App', () => {
-  beforeEach(async () => {
+  const signedInUser: UserProfile = {
+    id: '11111111-1111-1111-1111-111111111111',
+    username: 'alice',
+    email: 'alice@example.com',
+    displayName: 'Alice Johnson',
+    avatarUrl: null,
+    coverUrl: null,
+    bio: 'Engineer',
+    createdAtUtc: '2026-01-01T00:00:00Z',
+    updatedAtUtc: '2026-01-01T00:00:00Z'
+  };
+
+  function setup(authenticated = false) {
     localStorage.removeItem('social_media_theme');
+    document.documentElement.removeAttribute('data-theme');
     TestBed.resetTestingModule();
-    await TestBed.configureTestingModule({
+
+    const authStub = {
+      isAuthenticated: signal(authenticated),
+      currentUser: signal<UserProfile | null>(authenticated ? signedInUser : null),
+      logout: vi.fn()
+    };
+
+    TestBed.configureTestingModule({
       imports: [App],
       providers: [
         provideRouter([]),
         provideHttpClient(),
-        provideHttpClientTesting()
+        provideHttpClientTesting(),
+        { provide: AuthService, useValue: authStub }
       ]
-    }).compileComponents();
-  });
+    });
+
+    const router = TestBed.inject(Router);
+    const navigateSpy = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    return { fixture, authStub, navigateSpy };
+  }
 
   it('should create the application shell', () => {
-    const fixture = TestBed.createComponent(App);
+    const { fixture } = setup(false);
     const app = fixture.componentInstance;
     expect(app).toBeTruthy();
     expect(app.appTitle).toBe('Social Media AI');
   });
 
-  it('should render primary navigation, operational section, and mobile navigation', () => {
-    const fixture = TestBed.createComponent(App);
-    fixture.detectChanges();
+  it('should render primary navigation, operational section, and mobile navigation for guests', () => {
+    const { fixture } = setup(false);
     const compiled = fixture.nativeElement as HTMLElement;
 
     const primaryNav = compiled.querySelector('aside.left-rail nav.rail-nav:not(.secondary)');
     const opsNav = compiled.querySelector('aside.left-rail nav[aria-label="Operational navigation"]');
     const mobileNav = compiled.querySelector('nav.mobile-nav');
+    const rightRail = compiled.querySelector('aside.right-rail');
 
     expect(primaryNav?.textContent).toContain('News Feed');
     expect(primaryNav?.textContent).toContain('Search');
+    expect(primaryNav?.textContent).toContain('Sign In');
     expect(primaryNav?.textContent).not.toContain('Platform Status');
     expect(opsNav?.textContent).toContain('Platform Status');
     expect(opsNav?.textContent).toContain('Architecture');
     expect(mobileNav?.textContent).toContain('Feed');
     expect(mobileNav?.textContent).toContain('Search');
+    expect(rightRail?.textContent).toContain('Join the conversation');
   });
 
-  it('should toggle theme when theme button is clicked', () => {
-    const fixture = TestBed.createComponent(App);
-    fixture.detectChanges();
+  it('should render authenticated top tabs, left/right rails, and mobile nav including Friends', () => {
+    const { fixture, authStub, navigateSpy } = setup(true);
+    const compiled = fixture.nativeElement as HTMLElement;
+
+    const topTabs = compiled.querySelector('nav.top-tabs');
+    const primaryNav = compiled.querySelector('aside.left-rail nav.rail-nav:not(.secondary)');
+    const mobileNav = compiled.querySelector('nav.mobile-nav');
+    const rightRail = compiled.querySelector('aside.right-rail');
+
+    expect(topTabs?.querySelector('a[aria-label="News Feed"]')).not.toBeNull();
+    expect(topTabs?.querySelector('a[aria-label="Friends"]')).not.toBeNull();
+    expect(topTabs?.querySelector('a[aria-label="Notifications"]')).not.toBeNull();
+    expect(primaryNav?.textContent).toContain('Friends');
+    expect(primaryNav?.textContent).toContain('Notifications');
+    expect(primaryNav?.textContent).toContain('Profile');
+    expect(mobileNav?.textContent).toContain('Friends');
+    expect(mobileNav?.textContent).toContain('Alerts');
+    expect(mobileNav?.textContent).toContain('Profile');
+    expect(rightRail?.textContent).toContain('Alice Johnson');
+    expect(rightRail?.textContent).toContain('@alice');
+
+    const logoutBtn = compiled.querySelector('.top-logout-btn') as HTMLButtonElement;
+    logoutBtn.click();
+    expect(authStub.logout).toHaveBeenCalledTimes(1);
+    expect(navigateSpy).toHaveBeenCalledWith(['/login']);
+  });
+
+  it('should navigate to search with query params on quick search submit', () => {
+    const { fixture, navigateSpy } = setup(false);
+    fixture.componentInstance.searchQuery = '  angular  ';
+    fixture.componentInstance.submitQuickSearch();
+
+    expect(navigateSpy).toHaveBeenCalledWith(['/search'], {
+      queryParams: { q: 'angular', page: 1 }
+    });
+  });
+
+  it('should toggle theme when theme button is clicked and update aria-pressed', () => {
+    const { fixture } = setup(false);
     const compiled = fixture.nativeElement as HTMLElement;
     const button = compiled.querySelector('.theme-toggle') as HTMLButtonElement;
 
@@ -53,6 +122,9 @@ describe('App', () => {
     button.click();
     fixture.detectChanges();
 
-    expect(fixture.componentInstance.themeService.theme()).not.toBe(initialTheme);
+    const nextTheme = fixture.componentInstance.themeService.theme();
+    expect(nextTheme).not.toBe(initialTheme);
+    expect(document.documentElement.getAttribute('data-theme')).toBe(nextTheme);
+    expect(button.getAttribute('aria-pressed')).toBe(String(nextTheme === 'dark'));
   });
 });
