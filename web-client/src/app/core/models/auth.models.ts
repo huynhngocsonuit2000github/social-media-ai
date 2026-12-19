@@ -4,6 +4,8 @@ export interface UserProfile {
   email: string;
   displayName: string;
   avatarUrl: string | null;
+  coverUrl: string | null;
+  bio: string | null;
   createdAtUtc: string;
   updatedAtUtc: string;
 }
@@ -30,4 +32,6 @@ export interface LoginPayload {
 export interface UpdateProfilePayload {
   displayName: string;
   avatarUrl?: string | null;
+  coverUrl?: string | null;
+  bio?: string | null;
 }

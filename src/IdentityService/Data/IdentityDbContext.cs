@@ -32,6 +32,8 @@ public sealed class IdentityDbContext(DbContextOptions<IdentityDbContext> option
             entity.Property(x => x.PasswordHash).HasMaxLength(512).IsRequired();
             entity.Property(x => x.DisplayName).HasMaxLength(100).IsRequired();
             entity.Property(x => x.AvatarUrl).HasMaxLength(500);
+            entity.Property(x => x.CoverUrl).HasMaxLength(500);
+            entity.Property(x => x.Bio).HasMaxLength(500);
             entity.Property(x => x.CreatedAtUtc).IsRequired();
             entity.Property(x => x.UpdatedAtUtc).IsRequired();
 
@@ -60,6 +62,8 @@ public sealed class UserAccount
     public string PasswordHash { get; set; } = string.Empty;
     public string DisplayName { get; set; } = string.Empty;
     public string? AvatarUrl { get; set; }
+    public string? CoverUrl { get; set; }
+    public string? Bio { get; set; }
     public DateTimeOffset CreatedAtUtc { get; set; }
     public DateTimeOffset UpdatedAtUtc { get; set; }
 }

@@ -47,6 +47,11 @@ export const routes: Routes = [
     title: 'Profile | Social Media'
   },
   {
+    path: 'users/:id',
+    component: ProfileComponent,
+    title: 'User Profile | Social Media'
+  },
+  {
     path: '**',
     redirectTo: ''
   }

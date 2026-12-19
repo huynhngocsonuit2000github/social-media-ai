@@ -104,6 +104,17 @@ public sealed class PostAndFeedTests
         Assert.Equal(secondPost.Id, feed.Posts[0].Id);
         Assert.Equal(firstPost.Id, feed.Posts[1].Id);
 
+        // Verify authorId timeline filtering
+        var authorFeed = await socialClient.GetFromJsonAsync<FeedResponse>($"/api/posts?authorId={alice.User.Id}");
+        Assert.NotNull(authorFeed);
+        Assert.Equal(2, authorFeed.TotalCount);
+        Assert.All(authorFeed.Posts, p => Assert.Equal(alice.User.Id, p.AuthorId));
+
+        var otherAuthorFeed = await socialClient.GetFromJsonAsync<FeedResponse>($"/api/posts?authorId={Guid.NewGuid()}");
+        Assert.NotNull(otherAuthorFeed);
+        Assert.Equal(0, otherAuthorFeed.TotalCount);
+        Assert.Empty(otherAuthorFeed.Posts);
+
         // Edit own post
         var updateResponse = await socialClient.PutAsJsonAsync($"/api/posts/{firstPost.Id}", new UpdatePostRequest("First post (edited)"));
         Assert.Equal(HttpStatusCode.OK, updateResponse.StatusCode);

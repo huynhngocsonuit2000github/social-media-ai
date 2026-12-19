@@ -124,6 +124,15 @@ static async Task InitializeDatabaseSafelyAsync(WebApplication app)
     {
         await dbContext.Database.EnsureCreatedAsync();
 
+        if (dbContext.Database.IsNpgsql())
+        {
+            await dbContext.Database.ExecuteSqlRawAsync(
+                """
+                ALTER TABLE identity.users ADD COLUMN IF NOT EXISTS "CoverUrl" character varying(500);
+                ALTER TABLE identity.users ADD COLUMN IF NOT EXISTS "Bio" character varying(500);
+                """);
+        }
+
         var existing = await dbContext.ServiceStateRecords.FirstOrDefaultAsync();
         var now = DateTimeOffset.UtcNow;
         if (existing is null)
@@ -415,6 +424,24 @@ static async Task<IResult> UpdateUserProfileInternalAsync(
             DateTimeOffset.UtcNow));
     }
 
+    var coverUrl = string.IsNullOrWhiteSpace(request.CoverUrl) ? null : request.CoverUrl.Trim();
+    if (coverUrl is not null && coverUrl.Length > 500)
+    {
+        return Results.BadRequest(new ApiErrorResponse(
+            "invalid_cover_url",
+            "Cover URL must be 500 characters or fewer.",
+            DateTimeOffset.UtcNow));
+    }
+
+    var bio = string.IsNullOrWhiteSpace(request.Bio) ? null : request.Bio.Trim();
+    if (bio is not null && bio.Length > 500)
+    {
+        return Results.BadRequest(new ApiErrorResponse(
+            "invalid_bio",
+            "Bio must be 500 characters or fewer.",
+            DateTimeOffset.UtcNow));
+    }
+
     var user = await dbContext.Users.FirstOrDefaultAsync(u => u.Id == userId, cancellationToken);
     if (user is null)
     {
@@ -423,6 +450,8 @@ static async Task<IResult> UpdateUserProfileInternalAsync(
 
     user.DisplayName = displayName;
     user.AvatarUrl = avatarUrl;
+    user.CoverUrl = coverUrl;
+    user.Bio = bio;
     user.UpdatedAtUtc = DateTimeOffset.UtcNow;
     await dbContext.SaveChangesAsync(cancellationToken);
 
@@ -444,7 +473,9 @@ static UserProfileResponse ToProfileResponse(UserAccount user) =>
         user.DisplayName,
         user.AvatarUrl,
         user.CreatedAtUtc,
-        user.UpdatedAtUtc);
+        user.UpdatedAtUtc,
+        user.CoverUrl,
+        user.Bio);
 
 namespace IdentityService
 {
