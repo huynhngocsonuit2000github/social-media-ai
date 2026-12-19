@@ -2,7 +2,7 @@ import { CommonModule } from '@angular/common';
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import { CommentResponse, PostResponse } from '../../core/models/post.models';
+import { CommentResponse, PostAudience, PostResponse } from '../../core/models/post.models';
 import { AuthService } from '../../core/services/auth.service';
 import { PostService } from '../../core/services/post.service';
 import { EmptyStateComponent } from '../../shared/components/empty-state/empty-state.component';
@@ -37,7 +37,21 @@ import { SkeletonComponent } from '../../shared/components/skeleton/skeleton.com
             [disabled]="submitting()"
           ></textarea>
           <div class="composer-footer">
-            <span class="char-count">{{ newContent.trim().length }} / 2000</span>
+            <div class="composer-controls">
+              <label for="new-post-audience" class="sr-only">Post audience</label>
+              <select
+                id="new-post-audience"
+                name="newPostAudience"
+                class="audience-select"
+                [(ngModel)]="newAudience"
+                [disabled]="submitting()"
+              >
+                <option value="Public">Public</option>
+                <option value="Friends">Friends</option>
+                <option value="OnlyMe">Only Me</option>
+              </select>
+              <span class="char-count">{{ newContent.trim().length }} / 2000</span>
+            </div>
             <button type="submit" class="btn-primary" [disabled]="submitting() || !newContent.trim()">
               {{ submitting() ? 'Posting...' : 'Post' }}
             </button>
@@ -77,6 +91,7 @@ import { SkeletonComponent } from '../../shared/components/skeleton/skeleton.com
                 @if (post.isEdited) {
                   <span>(edited)</span>
                 }
+                <span class="audience-badge" [attr.data-audience]="post.audience">{{ formatAudience(post.audience) }}</span>
               </time>
             </header>
 
@@ -90,6 +105,17 @@ import { SkeletonComponent } from '../../shared/components/skeleton/skeleton.com
                   [disabled]="savingEdit()"
                 ></textarea>
                 <div class="edit-actions">
+                  <select
+                    class="audience-select"
+                    [(ngModel)]="editAudience"
+                    [ngModelOptions]="{ standalone: true }"
+                    [disabled]="savingEdit()"
+                    aria-label="Edit post audience"
+                  >
+                    <option value="Public">Public</option>
+                    <option value="Friends">Friends</option>
+                    <option value="OnlyMe">Only Me</option>
+                  </select>
                   <button
                     type="button"
                     class="btn-primary"
@@ -274,6 +300,29 @@ import { SkeletonComponent } from '../../shared/components/skeleton/skeleton.com
       margin-top: 0.75rem;
       gap: 0.5rem;
     }
+    .composer-controls {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+    }
+    .audience-select {
+      padding: 0.35rem 0.6rem;
+      border: 1px solid #cbd5e1;
+      border-radius: 6px;
+      font: inherit;
+      font-size: 0.85rem;
+      background: #ffffff;
+    }
+    .audience-badge {
+      display: inline-block;
+      margin-left: 0.5rem;
+      padding: 0.1rem 0.45rem;
+      border-radius: 9999px;
+      background: #f1f5f9;
+      color: #475569;
+      font-size: 0.75rem;
+      font-weight: 500;
+    }
     .char-count {
       font-size: 0.85rem;
       color: #64748b;
@@ -392,7 +441,20 @@ export class FeedComponent implements OnInit {
   readonly errorMessage = signal<string | null>(null);
 
   newContent = '';
+  newAudience: PostAudience = 'Public';
   editContent = '';
+  editAudience: PostAudience = 'Public';
+
+  formatAudience(audience: PostAudience | undefined): string {
+    switch (audience) {
+      case 'Friends':
+        return 'Friends';
+      case 'OnlyMe':
+        return 'Only Me';
+      default:
+        return 'Public';
+    }
+  }
 
   ngOnInit(): void {
     this.loadFeed();
@@ -423,10 +485,11 @@ export class FeedComponent implements OnInit {
     this.submitting.set(true);
     this.errorMessage.set(null);
 
-    this.postService.createPost({ content: trimmed }).subscribe({
+    this.postService.createPost({ content: trimmed, audience: this.newAudience }).subscribe({
       next: (created) => {
         this.posts.update((current) => [created, ...current]);
         this.newContent = '';
+        this.newAudience = 'Public';
         this.submitting.set(false);
       },
       error: (err) => {
@@ -439,12 +502,14 @@ export class FeedComponent implements OnInit {
   startEdit(post: PostResponse): void {
     this.editingPostId.set(post.id);
     this.editContent = post.content;
+    this.editAudience = post.audience ?? 'Public';
     this.errorMessage.set(null);
   }
 
   cancelEdit(): void {
     this.editingPostId.set(null);
     this.editContent = '';
+    this.editAudience = 'Public';
   }
 
   saveEdit(postId: string): void {
@@ -456,7 +521,7 @@ export class FeedComponent implements OnInit {
     this.savingEdit.set(true);
     this.errorMessage.set(null);
 
-    this.postService.updatePost(postId, { content: trimmed }).subscribe({
+    this.postService.updatePost(postId, { content: trimmed, audience: this.editAudience }).subscribe({
       next: (updated) => {
         this.posts.update((current) =>
           current.map((item) => (item.id === postId ? updated : item))

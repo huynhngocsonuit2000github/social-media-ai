@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace SocialMedia.Contracts;
 
 /// <summary>
@@ -119,16 +121,29 @@ public sealed record UpdateProfileRequest(
     string? Bio = null);
 
 /// <summary>
+/// Visibility audience for a post.
+/// </summary>
+[JsonConverter(typeof(JsonStringEnumConverter))]
+public enum PostAudience
+{
+    Public = 0,
+    Friends = 1,
+    OnlyMe = 2
+}
+
+/// <summary>
 /// Request payload to create a new text post.
 /// </summary>
 public sealed record CreatePostRequest(
-    string Content);
+    string Content,
+    PostAudience Audience = PostAudience.Public);
 
 /// <summary>
 /// Request payload to update an existing text post.
 /// </summary>
 public sealed record UpdatePostRequest(
-    string Content);
+    string Content,
+    PostAudience? Audience = null);
 
 /// <summary>
 /// Post representation returned by the Social Service API.
@@ -144,7 +159,8 @@ public sealed record PostResponse(
     bool IsEdited,
     int CommentCount = 0,
     int LikeCount = 0,
-    bool IsLikedByCurrentUser = false);
+    bool IsLikedByCurrentUser = false,
+    PostAudience Audience = PostAudience.Public);
 
 /// <summary>
 /// Response payload returned after liking or unliking a post.
