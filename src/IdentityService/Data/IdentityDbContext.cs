@@ -40,6 +40,7 @@ public sealed class IdentityDbContext(DbContextOptions<IdentityDbContext> option
 
             entity.HasIndex(x => x.NormalizedUsername).IsUnique();
             entity.HasIndex(x => x.NormalizedEmail).IsUnique();
+            entity.HasIndex(x => x.DisplayName);
         });
 
         modelBuilder.Entity<FriendshipEntity>(entity =>

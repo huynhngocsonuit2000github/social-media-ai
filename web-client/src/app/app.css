@@ -55,6 +55,26 @@
   gap: 0.65rem;
 }
 
+.top-search {
+  display: none;
+  flex: 1;
+  max-width: 340px;
+}
+
+.top-search-input {
+  width: 100%;
+  padding: 0.42rem 0.85rem;
+  border-radius: var(--radius-full);
+  border: 1px solid var(--border-color);
+  background: var(--bg-subtle);
+  color: var(--text-primary);
+  font-size: 0.88rem;
+}
+
+.top-search-input::placeholder {
+  color: var(--text-muted);
+}
+
 .theme-toggle,
 .top-logout-btn,
 .top-auth-link {
@@ -260,6 +280,10 @@
 }
 
 @media (min-width: 768px) {
+  .top-search {
+    display: block;
+  }
+
   .shell-grid {
     grid-template-columns: 220px minmax(0, 1fr);
     padding: 1.5rem 1.25rem 2rem;

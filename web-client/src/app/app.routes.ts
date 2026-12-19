@@ -8,6 +8,7 @@ import { FeedComponent } from './features/feed/feed.component';
 import { FriendsComponent } from './features/friends/friends.component';
 import { NotificationsComponent } from './features/notifications/notifications.component';
 import { ProfileComponent } from './features/profile/profile.component';
+import { SearchComponent } from './features/search/search.component';
 
 export const routes: Routes = [
   {
@@ -19,6 +20,11 @@ export const routes: Routes = [
     path: 'feed',
     component: FeedComponent,
     title: 'News Feed | Social Media'
+  },
+  {
+    path: 'search',
+    component: SearchComponent,
+    title: 'Search | Social Media'
   },
   {
     path: 'architecture',
