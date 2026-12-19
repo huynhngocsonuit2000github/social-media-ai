@@ -50,7 +50,7 @@ import { SkeletonComponent } from '../../shared/components/skeleton/skeleton.com
       } @else if (!errorMessage() && notifications().length === 0) {
         <app-empty-state
           title="No notifications yet"
-          message="When someone comments on your posts, you will see it here."
+          message="When someone comments on your posts or connects with you, you will see it here."
         />
       }
 
@@ -65,7 +65,7 @@ import { SkeletonComponent } from '../../shared/components/skeleton/skeleton.com
                     {{ item.actorDisplayName }}
                   </a>
                   <span class="post-handle">&#64;{{ item.actorUsername }}</span>
-                  <span> commented on your post.</span>
+                  <span> {{ formatNotificationAction(item) }}</span>
                 </p>
                 <time class="notification-time" [attr.datetime]="item.createdAtUtc">
                   {{ item.createdAtUtc | date: 'medium' }}
@@ -121,6 +121,34 @@ export class NotificationsComponent implements OnInit {
 
   ngOnInit(): void {
     this.loadNotifications();
+  }
+
+  formatNotificationAction(item: NotificationResponse): string {
+    const message = item.message?.trim() ?? '';
+    if (message) {
+      const displayName = item.actorDisplayName?.trim();
+      if (
+        displayName &&
+        message.startsWith(displayName) &&
+        (message.length === displayName.length || /^\s/.test(message.slice(displayName.length)))
+      ) {
+        const suffix = message.slice(displayName.length).trim();
+        if (suffix) {
+          return suffix;
+        }
+      }
+
+      return message;
+    }
+
+    switch (item.type) {
+      case 'friend_request':
+        return 'sent you a friend request.';
+      case 'friend_accepted':
+        return 'accepted your friend request.';
+      default:
+        return 'commented on your post.';
+    }
   }
 
   loadNotifications(): void {

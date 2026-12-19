@@ -28,8 +28,8 @@ import { SkeletonComponent } from '../../shared/components/skeleton/skeleton.com
         <article class="social-card profile-card">
           <div
             class="cover-banner"
-            [class.has-cover]="!!user.coverUrl"
-            [style.backgroundImage]="user.coverUrl ? 'url(' + user.coverUrl + ')' : null"
+            [class.has-cover]="!!getSafeCoverBackground(user.coverUrl)"
+            [style.backgroundImage]="getSafeCoverBackground(user.coverUrl)"
           ></div>
 
           <div class="profile-body">
@@ -311,6 +311,25 @@ export class ProfileComponent implements OnInit {
     const current = this.authService.currentUser();
     return !!profile && !!current && profile.id === current.id;
   });
+
+  getSafeCoverBackground(coverUrl: string | null | undefined): string | null {
+    const trimmed = coverUrl?.trim();
+    if (!trimmed) {
+      return null;
+    }
+
+    try {
+      const parsed = new URL(trimmed);
+      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+        return null;
+      }
+
+      const escaped = parsed.href.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+      return `url("${escaped}")`;
+    } catch {
+      return null;
+    }
+  }
 
   formatAudience(audience: PostAudience | undefined): string {
     switch (audience) {

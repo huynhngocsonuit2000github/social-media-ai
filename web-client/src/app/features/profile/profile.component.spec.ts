@@ -130,4 +130,21 @@ describe('ProfileComponent', () => {
     expect(friendServiceSpy.sendRequest).toHaveBeenCalledWith(otherUser.id);
     expect(compiled.textContent).toContain('Cancel Request');
   });
+
+  it('quotes and validates cover URLs safely for CSS backgroundImage', () => {
+    const { fixture } = setupTestBed(null);
+    const component = fixture.componentInstance;
+    const compiled = fixture.nativeElement as HTMLElement;
+
+    expect(compiled.querySelector('.cover-banner.has-cover')).not.toBeNull();
+    expect(component.getSafeCoverBackground('https://example.com/my cover (1).png')).toBe(
+      'url("https://example.com/my%20cover%20(1).png")'
+    );
+    expect(component.getSafeCoverBackground('http://example.com/banner.jpg')).toBe(
+      'url("http://example.com/banner.jpg")'
+    );
+    expect(component.getSafeCoverBackground('javascript:alert(1)')).toBeNull();
+    expect(component.getSafeCoverBackground('not-a-url')).toBeNull();
+    expect(component.getSafeCoverBackground(null)).toBeNull();
+  });
 });

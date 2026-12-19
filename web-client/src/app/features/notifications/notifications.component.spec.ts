@@ -87,4 +87,50 @@ describe('NotificationsComponent', () => {
       'Notifications service down'
     );
   });
+
+  it('renders backend notification message copy for friend notifications instead of hardcoded comment text', () => {
+    const friendRequestNotification: NotificationResponse = {
+      id: 'notif-2',
+      recipientUserId: 'user-1',
+      actorUserId: 'user-3',
+      actorUsername: 'jane',
+      actorDisplayName: 'Jane Doe',
+      postId: '',
+      commentId: '',
+      type: 'friend_request',
+      message: 'Jane Doe sent you a friend request.',
+      isRead: false,
+      createdAtUtc: '2026-01-04T12:00:00Z'
+    };
+
+    const friendAcceptedNotification: NotificationResponse = {
+      id: 'notif-3',
+      recipientUserId: 'user-1',
+      actorUserId: 'user-4',
+      actorUsername: 'alex',
+      actorDisplayName: 'Alex Lee',
+      postId: '',
+      commentId: '',
+      type: 'friend_accepted',
+      message: 'Alex Lee accepted your friend request.',
+      isRead: true,
+      createdAtUtc: '2026-01-05T12:00:00Z'
+    };
+
+    const { fixture } = setup({ items: [friendRequestNotification, friendAcceptedNotification] });
+    const compiled = fixture.nativeElement as HTMLElement;
+    const messages = Array.from(compiled.querySelectorAll('.notification-message')).map((el) =>
+      el.textContent?.trim()
+    );
+
+    expect(messages[0]).toContain('Jane Doe');
+    expect(messages[0]).toContain('@jane');
+    expect(messages[0]).toContain('sent you a friend request.');
+    expect(messages[0]).not.toContain('commented on your post.');
+
+    expect(messages[1]).toContain('Alex Lee');
+    expect(messages[1]).toContain('@alex');
+    expect(messages[1]).toContain('accepted your friend request.');
+    expect(messages[1]).not.toContain('commented on your post.');
+  });
 });
