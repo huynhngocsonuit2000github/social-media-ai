@@ -97,7 +97,9 @@ public sealed record UserProfileResponse(
     string DisplayName,
     string? AvatarUrl,
     DateTimeOffset CreatedAtUtc,
-    DateTimeOffset UpdatedAtUtc);
+    DateTimeOffset UpdatedAtUtc,
+    string? CoverUrl = null,
+    string? Bio = null);
 
 /// <summary>
 /// Response payload returned after successful registration or login.
@@ -112,7 +114,9 @@ public sealed record AuthResponse(
 /// </summary>
 public sealed record UpdateProfileRequest(
     string DisplayName,
-    string? AvatarUrl = null);
+    string? AvatarUrl = null,
+    string? CoverUrl = null,
+    string? Bio = null);
 
 /// <summary>
 /// Request payload to create a new text post.

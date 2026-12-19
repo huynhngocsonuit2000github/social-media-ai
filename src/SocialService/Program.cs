@@ -96,15 +96,20 @@ app.MapGet("/api/social/me", (ClaimsPrincipal principal) =>
     return identity is null ? Results.Unauthorized() : Results.Ok(identity);
 }).RequireAuthorization();
 
-app.MapGet("/api/posts", async (ClaimsPrincipal principal, SocialDbContext dbContext, int? limit, int? offset, CancellationToken ct) =>
+app.MapGet("/api/posts", async (ClaimsPrincipal principal, SocialDbContext dbContext, int? limit, int? offset, Guid? authorId, CancellationToken ct) =>
 {
     var normalizedLimit = Math.Clamp(limit ?? 50, 1, 100);
     var normalizedOffset = Math.Max(offset ?? 0, 0);
     var currentUserId = ExtractUserIdentity(principal)?.UserId;
 
-    var totalCount = await dbContext.Posts.CountAsync(ct);
-    var postEntities = await dbContext.Posts
-        .AsNoTracking()
+    var query = dbContext.Posts.AsNoTracking();
+    if (authorId.HasValue)
+    {
+        query = query.Where(p => p.AuthorId == authorId.Value);
+    }
+
+    var totalCount = await query.CountAsync(ct);
+    var postEntities = await query
         .OrderByDescending(p => p.CreatedAtUtc)
         .ThenByDescending(p => p.Id)
         .Skip(normalizedOffset)

@@ -132,16 +132,30 @@ public sealed class AccountAndProfileTests
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", user1.AccessToken);
         var updateOwnResp = await client.PutAsJsonAsync("/api/users/me", new UpdateProfileRequest(
             DisplayName: "User One Updated",
-            AvatarUrl: "https://example.com/u1.png"));
+            AvatarUrl: "https://example.com/u1.png",
+            CoverUrl: "https://example.com/u1-cover.png",
+            Bio: "Building distributed social apps."));
         Assert.Equal(HttpStatusCode.OK, updateOwnResp.StatusCode);
         var updatedProfile = await updateOwnResp.Content.ReadFromJsonAsync<UserProfileResponse>();
         Assert.NotNull(updatedProfile);
         Assert.Equal("User One Updated", updatedProfile.DisplayName);
         Assert.Equal("https://example.com/u1.png", updatedProfile.AvatarUrl);
+        Assert.Equal("https://example.com/u1-cover.png", updatedProfile.CoverUrl);
+        Assert.Equal("Building distributed social apps.", updatedProfile.Bio);
+
+        // Public/authenticated lookup returns persisted profile fields
+        var getProfileResp = await client.GetAsync($"/api/users/{user1.User.Id}");
+        Assert.Equal(HttpStatusCode.OK, getProfileResp.StatusCode);
+        var fetchedProfile = await getProfileResp.Content.ReadFromJsonAsync<UserProfileResponse>();
+        Assert.NotNull(fetchedProfile);
+        Assert.Equal("https://example.com/u1-cover.png", fetchedProfile.CoverUrl);
+        Assert.Equal("Building distributed social apps.", fetchedProfile.Bio);
 
         // User 1 cannot edit User 2's profile
         var updateOtherResp = await client.PutAsJsonAsync($"/api/users/{user2.User.Id}", new UpdateProfileRequest(
-            DisplayName: "Hacked"));
+            DisplayName: "Hacked",
+            CoverUrl: "https://example.com/hacked.png",
+            Bio: "Hacked bio"));
         Assert.Equal(HttpStatusCode.Forbidden, updateOtherResp.StatusCode);
     }
 

@@ -51,6 +51,10 @@ export class AuthService {
       .pipe(tap((user) => this.updateStoredUser(user)));
   }
 
+  getUserProfile(userId: string): Observable<UserProfile> {
+    return this.http.get<UserProfile>(`${this.baseUrl}/users/${userId}`);
+  }
+
   updateProfile(payload: UpdateProfilePayload): Observable<UserProfile> {
     return this.http
       .put<UserProfile>(`${this.baseUrl}/users/me`, payload)
