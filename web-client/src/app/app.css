@@ -1,3 +1,10 @@
+:host {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+
 .top {
   height: 68px;
   background: var(--surface);
@@ -5,6 +12,8 @@
   position: sticky;
   top: 0;
   z-index: 30;
+  width: 100%;
+  flex-shrink: 0;
 }
 
 .top-inner {
@@ -96,6 +105,8 @@
   outline: none;
   color: var(--ink);
   font-size: 14px;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .top-search input::placeholder {
@@ -126,6 +137,8 @@
 }
 
 .shell {
+  flex: 1 0 auto;
+  width: 100%;
   max-width: 1460px;
   margin: 0 auto;
   display: grid;
@@ -306,11 +319,28 @@
 
 @media (max-width: 1100px) {
   .top-inner {
-    padding: 0 18px;
-    gap: 14px;
+    padding: 0 16px;
+    gap: 10px;
+  }
+  .brand {
+    font-size: 17px;
+    gap: 8px;
+  }
+  .top-nav {
+    gap: 4px;
+  }
+  .top-nav a {
+    padding: 8px 10px;
   }
   .top-search {
-    width: 185px;
+    flex: 1 1 130px;
+    width: auto;
+    min-width: 0;
+    max-width: 240px;
+    padding: 0 12px;
+  }
+  .account-name {
+    display: none;
   }
   .shell {
     grid-template-columns: 190px minmax(0, 680px);
@@ -351,7 +381,7 @@
   .shell,
   .shell.auth-layout {
     display: block;
-    padding: 12px 12px 82px;
+    padding: 12px 12px 20px;
   }
   .left,
   .right {
@@ -359,10 +389,12 @@
   }
   .mobile {
     display: flex;
-    position: fixed;
+    position: sticky;
     bottom: 0;
     left: 0;
     right: 0;
+    width: 100%;
+    flex-shrink: 0;
     height: 66px;
     z-index: 40;
     background: var(--surface);
@@ -379,10 +411,15 @@
     font-size: 11px;
     color: var(--muted);
     flex: 1;
+    min-width: 0;
     min-height: 48px;
     height: 100%;
+    padding: 0 2px;
     gap: 2px;
     position: relative;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .mobile a.active {
     color: var(--brand-text);

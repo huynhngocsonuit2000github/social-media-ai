@@ -114,7 +114,7 @@ import { SkeletonComponent } from '../../shared/components/skeleton/skeleton.com
       border-radius: 8px;
       display: grid;
       place-items: center;
-      color: var(--accent);
+      color: var(--brand-text);
       flex-shrink: 0;
     }
     .mark-read-btn:hover { background: var(--surface); }

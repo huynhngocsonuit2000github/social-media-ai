@@ -24,7 +24,7 @@
         name="quickSearch"
         [(ngModel)]="searchQuery"
         aria-label="Search people and posts"
-        placeholder="Search people and posts..."
+        placeholder="Search people, posts..."
       />
     </form>
 
@@ -238,7 +238,7 @@
   </aside>
 </div>
 
-<nav class="mobile mobile-nav" aria-label="Mobile navigation">
+<nav class="mobile mobile-nav" role="navigation" aria-label="Mobile navigation">
   <a routerLink="/feed" routerLinkActive="active" ariaCurrentWhenActive="page">
     <span class="icon" aria-hidden="true">⌂</span><span>Feed</span>
   </a>

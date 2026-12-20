@@ -71,8 +71,11 @@ describe('App', () => {
     expect(primaryNav?.textContent).not.toContain('Platform status');
     expect(opsNav?.textContent).toContain('Platform status');
     expect(opsNav?.textContent).toContain('Architecture');
+    expect(mobileNav?.getAttribute('role')).toBe('navigation');
+    expect(mobileNav?.getAttribute('aria-label')).toBe('Mobile navigation');
     expect(mobileNav?.textContent).toContain('Feed');
     expect(mobileNav?.textContent).toContain('Search');
+    expect(compiled.querySelector('.top-search input')?.getAttribute('aria-label')).toBe('Search people and posts');
     expect(rightRail?.textContent).toContain('Join the conversation');
   });
 
