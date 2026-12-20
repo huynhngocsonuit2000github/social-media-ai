@@ -78,10 +78,11 @@ import { SkeletonComponent } from '../../shared/components/skeleton/skeleton.com
             </div>
           }
 
-          <div class="notification-list">
+          <div class="notification-list" role="list" aria-label="Notifications">
             @for (item of orderedNotifications(); track item.id) {
               <div
                 class="notification-card"
+                role="listitem"
                 [class.unread]="!item.isRead"
                 [class.read]="item.isRead"
               >
