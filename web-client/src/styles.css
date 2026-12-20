@@ -277,7 +277,8 @@ button {
 }
 
 .primary:disabled,
-.secondary:disabled {
+.secondary:disabled,
+.ghost:disabled {
   opacity: 0.55;
   cursor: not-allowed;
 }
@@ -289,6 +290,38 @@ button {
 
 .secondary:hover:not(:disabled) {
   filter: brightness(0.96);
+}
+
+.ghost {
+  border-radius: 10px;
+  padding: 9px 15px;
+  font-weight: 700;
+  white-space: nowrap;
+  min-height: 40px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  background: var(--field);
+  color: var(--ink);
+  transition: opacity 0.15s ease, background-color 0.15s ease, color 0.15s ease;
+}
+
+.ghost:hover:not(:disabled) {
+  background: var(--soft);
+  color: var(--soft-text);
+}
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  background: var(--soft);
+  color: var(--soft-text);
+  border-radius: 99px;
+  padding: 5px 11px;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
 }
 
 .chip {

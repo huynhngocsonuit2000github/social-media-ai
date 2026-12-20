@@ -51,9 +51,9 @@ import { Component, computed, input } from '@angular/core';
         font-size: 14px;
       }
       .avatar-lg {
-        width: 52px;
-        height: 52px;
-        font-size: 16px;
+        width: var(--avatar-lg-size, 52px);
+        height: var(--avatar-lg-size, 52px);
+        font-size: var(--avatar-lg-font-size, 16px);
       }
       .avatar-xl {
         width: 96px;
