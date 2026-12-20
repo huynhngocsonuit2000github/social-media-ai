@@ -150,4 +150,28 @@ describe('LoginComponent', () => {
     expect(component.sessionExpiredNotice()).toBe(false);
     expect(component.errorMessage()).toBe('Authentication service rejected credentials.');
   });
+
+  it('disables the submit button and shows loading label while login request is in flight', () => {
+    const fixture = TestBed.createComponent(LoginComponent);
+    const component = fixture.componentInstance;
+    fixture.detectChanges();
+
+    component.identifier = 'alice';
+    component.password = 'Password123!';
+    component.submit();
+    fixture.detectChanges();
+
+    const submitButton = fixture.nativeElement.querySelector('button[type="submit"]') as HTMLButtonElement;
+    expect(component.submitting()).toBe(true);
+    expect(submitButton.disabled).toBe(true);
+    expect(submitButton.textContent?.trim()).toBe('Signing in...');
+
+    const req = httpMock.expectOne('/api/auth/login');
+    req.flush({ message: 'Invalid credentials.' }, { status: 401, statusText: 'Unauthorized' });
+    fixture.detectChanges();
+
+    expect(component.submitting()).toBe(false);
+    expect(submitButton.disabled).toBe(false);
+    expect(submitButton.textContent?.trim()).toBe('Sign In');
+  });
 });
