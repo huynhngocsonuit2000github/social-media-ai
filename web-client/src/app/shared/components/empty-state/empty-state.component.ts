@@ -6,7 +6,7 @@ import { Component, input } from '@angular/core';
   standalone: true,
   imports: [CommonModule],
   template: `
-    <div class="empty-card">
+    <div class="empty-card" [class.embedded]="embedded()">
       <div class="empty-badge" aria-hidden="true">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" class="empty-icon">
           <circle cx="12" cy="12" r="9" />
@@ -29,6 +29,13 @@ import { Component, input } from '@angular/core';
         box-shadow: var(--shadow-card);
         padding: 2rem 1.5rem;
         text-align: center;
+      }
+      .empty-card.embedded {
+        background: transparent;
+        border: 0;
+        border-radius: 0;
+        box-shadow: none;
+        padding: 2.25rem 1rem;
       }
       .empty-badge {
         width: 44px;
@@ -63,4 +70,5 @@ import { Component, input } from '@angular/core';
 export class EmptyStateComponent {
   readonly title = input.required<string>();
   readonly message = input<string>('');
+  readonly embedded = input<boolean>(false);
 }

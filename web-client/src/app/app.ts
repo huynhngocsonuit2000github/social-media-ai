@@ -3,7 +3,7 @@ import { Component, OnInit, computed, effect, inject, signal } from '@angular/co
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
-import { filter } from 'rxjs';
+import { filter, debounceTime } from 'rxjs';
 import { FriendUserResponse } from './core/models/friend.models';
 import { NotificationResponse } from './core/models/post.models';
 import { AuthService } from './core/services/auth.service';
@@ -47,6 +47,14 @@ export class App implements OnInit {
       )
       .subscribe((event) => {
         this.currentUrl.set(event.urlAfterRedirects || event.url);
+      });
+
+    this.notificationService?.notificationsChanged$
+      ?.pipe(debounceTime(150), takeUntilDestroyed())
+      .subscribe(() => {
+        if (this.authService.isAuthenticated()) {
+          this.loadNotificationsContext();
+        }
       });
 
     effect(() => {
@@ -98,6 +106,10 @@ export class App implements OnInit {
       error: () => this.railFriends.set([])
     });
 
+    this.loadNotificationsContext();
+  }
+
+  private loadNotificationsContext(): void {
     this.notificationService?.getNotifications?.()?.subscribe({
       next: (res) => this.railNotifications.set((res?.notifications ?? []).slice(0, 2)),
       error: () => this.railNotifications.set([])

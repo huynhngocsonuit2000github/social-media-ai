@@ -1,8 +1,8 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { of, throwError } from 'rxjs';
+import { Subject, of, throwError } from 'rxjs';
 import { vi } from 'vitest';
-import { NotificationResponse } from '../../core/models/post.models';
+import { NotificationListResponse, NotificationResponse } from '../../core/models/post.models';
 import { NotificationService } from '../../core/services/notification.service';
 import { NotificationsComponent } from './notifications.component';
 
@@ -132,5 +132,100 @@ describe('NotificationsComponent', () => {
     expect(messages[1]).toContain('@alex');
     expect(messages[1]).toContain('accepted your friend request.');
     expect(messages[1]).not.toContain('commented on your post.');
+  });
+
+  it('shows loading status without fabricating notifications while loading', () => {
+    const pending$ = new Subject<NotificationListResponse>();
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      imports: [NotificationsComponent],
+      providers: [
+        provideRouter([]),
+        {
+          provide: NotificationService,
+          useValue: {
+            getNotifications: vi.fn(() => pending$.asObservable()),
+            markAsRead: vi.fn()
+          }
+        }
+      ]
+    });
+
+    const fixture = TestBed.createComponent(NotificationsComponent);
+    fixture.detectChanges();
+    const compiled = fixture.nativeElement as HTMLElement;
+
+    expect(compiled.querySelector('[role="status"]')?.textContent).toContain('Loading notifications');
+    expect(compiled.querySelector('app-skeleton')).not.toBeNull();
+    expect(compiled.querySelector('.notification-card')).toBeNull();
+  });
+
+  it('shows up-to-date banner when all notifications are read and keeps consistent avatar sizes', () => {
+    const readItem: NotificationResponse = { ...unreadItem, id: 'notif-read', isRead: true };
+    const { fixture } = setup({ items: [unreadItem, readItem] });
+    const compiled = fixture.nativeElement as HTMLElement;
+
+    const avatars = Array.from(compiled.querySelectorAll('.notification-card app-avatar .avatar-root'));
+    expect(avatars.length).toBe(2);
+    expect(avatars[0].classList.contains('avatar-md')).toBe(true);
+    expect(avatars[1].classList.contains('avatar-md')).toBe(true);
+
+    const pill = compiled.querySelector('.notifications-head .pill');
+    expect(pill?.textContent).toContain('1 unread notification');
+
+    const markAllBtn = Array.from(compiled.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Mark all as read')
+    ) as HTMLButtonElement;
+    markAllBtn.click();
+    fixture.detectChanges();
+
+    expect(compiled.querySelector('.all-read-banner')?.textContent).toContain("You're up to date");
+    expect(compiled.querySelectorAll('.notification-card').length).toBe(2);
+    expect(compiled.querySelector('.notification-card.unread')).toBeNull();
+  });
+
+  it('handles partial failures honestly during mark all as read', () => {
+    const secondUnread: NotificationResponse = { ...unreadItem, id: 'notif-2', message: 'Bob Smith liked your post.' };
+    const { fixture, notificationServiceSpy } = setup({ items: [unreadItem, secondUnread] });
+    notificationServiceSpy.markAsRead.mockImplementation((id: string) =>
+      id === 'notif-2'
+        ? throwError(() => ({ error: { message: 'Temporary failure' } }))
+        : of({ ...unreadItem, id, isRead: true })
+    );
+
+    const compiled = fixture.nativeElement as HTMLElement;
+    const markAllBtn = Array.from(compiled.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Mark all as read')
+    ) as HTMLButtonElement;
+    markAllBtn.click();
+    fixture.detectChanges();
+
+    expect(compiled.querySelectorAll('.notification-card.unread').length).toBe(1);
+    expect(compiled.querySelector('[role="alert"]')?.textContent).toContain('1 notification could not be marked as read');
+  });
+
+  it('clears stale notifications when reload fails and recovers on retry', () => {
+    const { fixture, notificationServiceSpy } = setup({ items: [unreadItem] });
+    const compiled = fixture.nativeElement as HTMLElement;
+
+    expect(compiled.querySelectorAll('.notification-card').length).toBe(1);
+
+    notificationServiceSpy.getNotifications.mockReturnValueOnce(
+      throwError(() => ({ error: { message: 'Gateway timeout' } }))
+    );
+    fixture.componentInstance.loadNotifications();
+    fixture.detectChanges();
+
+    expect(compiled.querySelector('[role="alert"]')?.textContent).toContain('Gateway timeout');
+    expect(compiled.querySelector('.notification-card')).toBeNull();
+
+    const retryBtn = Array.from(compiled.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Retry')
+    ) as HTMLButtonElement;
+    retryBtn.click();
+    fixture.detectChanges();
+
+    expect(compiled.querySelector('[role="alert"]')).toBeNull();
+    expect(compiled.querySelectorAll('.notification-card').length).toBe(1);
   });
 });
