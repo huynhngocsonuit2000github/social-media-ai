@@ -108,4 +108,73 @@ describe('FriendsComponent', () => {
 
     expect(compiled.querySelector('[role="alert"]')?.textContent).toContain('Unable to load friends.');
   });
+
+  it('renders empty states when there are no incoming, outgoing, or accepted friends', () => {
+    const friendServiceSpy = {
+      getFriends: vi.fn(() => of({ friends: [], totalCount: 0 })),
+      getPendingRequests: vi.fn(() =>
+        of({
+          incoming: [],
+          outgoing: [],
+          incomingCount: 0,
+          outgoingCount: 0
+        })
+      ),
+      acceptRequest: vi.fn(),
+      rejectRequest: vi.fn(),
+      cancelRequest: vi.fn(),
+      unfriend: vi.fn()
+    };
+
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      imports: [FriendsComponent],
+      providers: [
+        provideRouter([]),
+        { provide: FriendService, useValue: friendServiceSpy }
+      ]
+    });
+
+    const fixture = TestBed.createComponent(FriendsComponent);
+    fixture.detectChanges();
+    const compiled = fixture.nativeElement as HTMLElement;
+
+    expect(compiled.querySelector('section[aria-label="Incoming friend requests"]')?.textContent).toContain(
+      'No incoming friend requests.'
+    );
+    expect(compiled.querySelector('section[aria-label="Accepted friends"]')?.textContent).toContain(
+      'You have not added any friends yet.'
+    );
+    expect(compiled.querySelector('section[aria-label="Outgoing friend requests"]')?.textContent).toContain(
+      'No pending sent requests.'
+    );
+  });
+
+  it('displays session expired message when loading friends returns 401', () => {
+    const friendServiceSpy = {
+      getFriends: vi.fn(() => throwError(() => ({ status: 401 }))),
+      getPendingRequests: vi.fn(),
+      acceptRequest: vi.fn(),
+      rejectRequest: vi.fn(),
+      cancelRequest: vi.fn(),
+      unfriend: vi.fn()
+    };
+
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      imports: [FriendsComponent],
+      providers: [
+        provideRouter([]),
+        { provide: FriendService, useValue: friendServiceSpy }
+      ]
+    });
+
+    const fixture = TestBed.createComponent(FriendsComponent);
+    fixture.detectChanges();
+    const compiled = fixture.nativeElement as HTMLElement;
+
+    expect(compiled.querySelector('[role="alert"]')?.textContent).toContain(
+      'Your session expired. Sign in again to view friends.'
+    );
+  });
 });
