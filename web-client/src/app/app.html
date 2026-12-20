@@ -7,6 +7,16 @@
       <span>Social Media</span>
     </a>
 
+    <nav class="top-nav" aria-label="Top navigation">
+      <a routerLink="/feed" routerLinkActive="active" ariaCurrentWhenActive="page">Feed</a>
+      <a routerLink="/search" routerLinkActive="active" ariaCurrentWhenActive="page">Search</a>
+      @if (authService.isAuthenticated()) {
+        <a routerLink="/friends" routerLinkActive="active" ariaCurrentWhenActive="page">Friends</a>
+      } @else {
+        <a routerLink="/login" routerLinkActive="active" ariaCurrentWhenActive="page">Sign in</a>
+      }
+    </nav>
+
     <form class="top-search" (ngSubmit)="submitQuickSearch()" role="search">
       <span class="icon" aria-hidden="true">⌕</span>
       <input
