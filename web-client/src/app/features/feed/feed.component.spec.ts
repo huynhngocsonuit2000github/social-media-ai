@@ -368,4 +368,25 @@ describe('FeedComponent', () => {
     expect(component.posts().map((p) => p.id)).toEqual(['post-1', 'post-2']);
     expect(component.hasMore()).toBe(false);
   });
+
+  it('renders non-owner options as a profile link and marks engagement icons aria-hidden', () => {
+    const nonOwnerPost: PostResponse = {
+      ...samplePost,
+      id: 'post-other',
+      authorId: 'user-2',
+      authorUsername: 'bob',
+      authorDisplayName: 'Bob Smith'
+    };
+    const { fixture } = setup({ authenticated: true, posts: [nonOwnerPost] });
+    const compiled = fixture.nativeElement as HTMLElement;
+
+    const profileLink = compiled.querySelector('a.icon-btn[aria-label="View author profile"]');
+    expect(profileLink).not.toBeNull();
+    expect(compiled.querySelector('button.icon-btn[aria-label="Post options"]')).toBeNull();
+
+    const likeIcon = compiled.querySelector('.btn-like span[aria-hidden="true"]');
+    const commentIcon = compiled.querySelector('.btn-comment span[aria-hidden="true"]');
+    expect(likeIcon).not.toBeNull();
+    expect(commentIcon).not.toBeNull();
+  });
 });
