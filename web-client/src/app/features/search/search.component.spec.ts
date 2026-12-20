@@ -362,4 +362,25 @@ describe('SearchComponent', () => {
     expect(fixture.componentInstance.activeQuery()).toBe('');
     expect(compiled.textContent).not.toContain('Alice Johnson');
   });
+
+  it('supports ArrowLeft and End keyboard navigation on search tabs', () => {
+    const { fixture, navigateSpy } = setup({ q: 'alice', tab: 'users', page: '1' });
+    const compiled = fixture.nativeElement as HTMLElement;
+
+    const usersTab = compiled.querySelector('#tab-users') as HTMLButtonElement;
+    usersTab.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true }));
+    fixture.detectChanges();
+
+    expect(navigateSpy).toHaveBeenCalledWith(['/search'], {
+      queryParams: { q: 'alice', tab: 'posts', page: 1 }
+    });
+
+    const postsTab = compiled.querySelector('#tab-posts') as HTMLButtonElement;
+    postsTab.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
+    fixture.detectChanges();
+
+    expect(navigateSpy).toHaveBeenCalledWith(['/search'], {
+      queryParams: { q: 'alice', tab: 'users', page: 1 }
+    });
+  });
 });
