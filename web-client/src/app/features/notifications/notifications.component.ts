@@ -28,7 +28,7 @@ import { SkeletonComponent } from '../../shared/components/skeleton/skeleton.com
       <app-skeleton variant="notification" [count]="3" />
     } @else {
       <section class="card">
-        <div class="row spread">
+        <div class="row spread" style="flex-wrap: wrap">
           <h2 class="title" style="margin: 0">
             Notifications<span class="notif-count-label">
               ·
@@ -114,7 +114,7 @@ import { SkeletonComponent } from '../../shared/components/skeleton/skeleton.com
       border-radius: 8px;
       display: grid;
       place-items: center;
-      color: var(--accent);
+      color: var(--brand-text);
       flex-shrink: 0;
     }
     .mark-read-btn:hover { background: var(--surface); }

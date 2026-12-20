@@ -1,7 +1,9 @@
 import { CommonModule } from '@angular/common';
 import { Component, OnInit, computed, effect, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
-import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { filter } from 'rxjs';
 import { FriendUserResponse } from './core/models/friend.models';
 import { NotificationResponse } from './core/models/post.models';
 import { AuthService } from './core/services/auth.service';
@@ -31,8 +33,22 @@ export class App implements OnInit {
   readonly unreadNotificationCount = computed(
     () => this.railNotifications().filter((n) => !n.isRead).length
   );
+  readonly currentUrl = signal(this.router.url || '/');
+  readonly isAuthRoute = computed(() => {
+    const path = (this.currentUrl() || '/').split('?')[0].split('#')[0];
+    return path === '/login' || path === '/register' || path === '/registration';
+  });
 
   constructor() {
+    this.router.events
+      ?.pipe(
+        filter((event): event is NavigationEnd => event instanceof NavigationEnd),
+        takeUntilDestroyed()
+      )
+      .subscribe((event) => {
+        this.currentUrl.set(event.urlAfterRedirects || event.url);
+      });
+
     effect(() => {
       const authed = this.authService.isAuthenticated();
       if (authed) {

@@ -46,7 +46,8 @@ interface RouteMappingRow {
       .arch-panel {
         background: var(--bg-surface);
         border: 1px solid var(--border-color);
-        border-radius: 12px;
+        border-radius: var(--radius-md);
+        box-shadow: var(--shadow);
         padding: 1.5rem;
       }
       .arch-panel h1 {
@@ -102,6 +103,12 @@ export class ArchitectureComponent {
       database: 'identity_db (PostgreSQL)'
     },
     {
+      pathPrefix: '/api/friends/**',
+      clusterId: 'identity-cluster',
+      targetService: 'IdentityService (.NET 10)',
+      database: 'identity_db (PostgreSQL)'
+    },
+    {
       pathPrefix: '/api/social/**',
       clusterId: 'social-cluster',
       targetService: 'SocialService (.NET 10)',
@@ -109,6 +116,12 @@ export class ArchitectureComponent {
     },
     {
       pathPrefix: '/api/posts/**',
+      clusterId: 'social-cluster',
+      targetService: 'SocialService (.NET 10)',
+      database: 'social_db (PostgreSQL)'
+    },
+    {
+      pathPrefix: '/api/notifications/**',
       clusterId: 'social-cluster',
       targetService: 'SocialService (.NET 10)',
       database: 'social_db (PostgreSQL)'

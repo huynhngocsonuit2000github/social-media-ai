@@ -80,6 +80,11 @@ export const routes: Routes = [
     title: 'Create Account | Social Media'
   },
   {
+    path: 'registration',
+    redirectTo: 'register',
+    pathMatch: 'full'
+  },
+  {
     path: '**',
     redirectTo: 'feed'
   }

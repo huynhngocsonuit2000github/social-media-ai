@@ -1,8 +1,21 @@
+<a class="skip-link" href="#content">Skip to main content</a>
+
 <header class="top">
   <div class="top-inner">
     <a class="brand" routerLink="/feed">
-      <span class="mark" aria-hidden="true">s.</span>Social Media
+      <span class="mark" aria-hidden="true">S</span>
+      <span>Social Media</span>
     </a>
+
+    <nav class="top-nav" aria-label="Top navigation">
+      <a routerLink="/feed" routerLinkActive="active" ariaCurrentWhenActive="page">Feed</a>
+      <a routerLink="/search" routerLinkActive="active" ariaCurrentWhenActive="page">Search</a>
+      @if (authService.isAuthenticated()) {
+        <a routerLink="/friends" routerLinkActive="active" ariaCurrentWhenActive="page">Friends</a>
+      } @else {
+        <a routerLink="/login" routerLinkActive="active" ariaCurrentWhenActive="page">Sign in</a>
+      }
+    </nav>
 
     <form class="top-search" (ngSubmit)="submitQuickSearch()" role="search">
       <span class="icon" aria-hidden="true">⌕</span>
@@ -11,7 +24,7 @@
         name="quickSearch"
         [(ngModel)]="searchQuery"
         aria-label="Search people and posts"
-        placeholder="Search people and posts"
+        placeholder="Search people, posts..."
       />
     </form>
 
@@ -35,7 +48,7 @@
           aria-label="Notifications"
           title="Activity notifications"
         >
-          <span>♢</span>
+          <span aria-hidden="true">♢</span>
           @if (unreadNotificationCount() > 0) {
             <span class="unread-dot" aria-hidden="true"></span>
           }
@@ -48,7 +61,7 @@
             size="md"
             [compactMobile]="true"
           />
-          <strong class="desktop">
+          <strong class="desktop account-name">
             {{ firstName(authService.currentUser()?.displayName, authService.currentUser()?.username) }}
           </strong>
         </a>
@@ -69,7 +82,7 @@
   </div>
 </header>
 
-<div class="shell">
+<div class="shell" [class.auth-layout]="isAuthRoute()">
   <aside class="left left-rail" aria-label="Left navigation rail">
     @if (authService.isAuthenticated()) {
       <a class="me" routerLink="/profile">
@@ -94,47 +107,74 @@
     }
 
     <nav class="nav rail-nav" aria-label="Primary">
-      <a routerLink="/feed" routerLinkActive="active">
+      <a routerLink="/feed" routerLinkActive="active" ariaCurrentWhenActive="page">
         <span class="icon" aria-hidden="true">⌂</span>Feed
       </a>
-      <a routerLink="/search" routerLinkActive="active">
+      <a routerLink="/search" routerLinkActive="active" ariaCurrentWhenActive="page">
         <span class="icon" aria-hidden="true">⌕</span>Search
       </a>
 
       @if (authService.isAuthenticated()) {
-        <a routerLink="/friends" routerLinkActive="active">
+        <a routerLink="/friends" routerLinkActive="active" ariaCurrentWhenActive="page">
           <span class="icon" aria-hidden="true">♧</span>Friends
         </a>
-        <a routerLink="/notifications" routerLinkActive="active">
+        <a routerLink="/notifications" routerLinkActive="active" ariaCurrentWhenActive="page">
           <span class="icon" aria-hidden="true">♢</span>Activity
         </a>
-        <a routerLink="/profile" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }">
+        <a
+          routerLink="/profile"
+          routerLinkActive="active"
+          [routerLinkActiveOptions]="{ exact: true }"
+          ariaCurrentWhenActive="page"
+        >
           <span class="icon" aria-hidden="true">◎</span>Profile
         </a>
       } @else {
-        <a routerLink="/login" routerLinkActive="active">
+        <a routerLink="/login" routerLinkActive="active" ariaCurrentWhenActive="page">
           <span class="icon" aria-hidden="true">→</span>Sign in
         </a>
-        <a routerLink="/register" routerLinkActive="active">
+        <a routerLink="/register" routerLinkActive="active" ariaCurrentWhenActive="page">
           <span class="icon" aria-hidden="true">+</span>Register
         </a>
       }
     </nav>
 
+    <hr class="rail-divider" />
+
+    <div class="rail-tagline">
+      <div class="small">Your community</div>
+      <div class="small">Connect · Share · Belong</div>
+    </div>
+
+    <hr class="rail-divider" />
+
+    <button
+      type="button"
+      class="rail-theme-btn"
+      (click)="toggleTheme()"
+      [attr.aria-pressed]="themeService.isDark()"
+    >
+      <span class="icon" aria-hidden="true">◐</span>
+      <span>{{ themeService.isDark() ? 'Light mode' : 'Dark mode' }}</span>
+    </button>
+
     <footer class="foot" aria-label="Operational navigation">
-      <a routerLink="/operations" routerLinkActive="active">Platform status</a>
-      <a routerLink="/architecture" routerLinkActive="active">Architecture</a>
+      <a routerLink="/operations" routerLinkActive="active" ariaCurrentWhenActive="page">Platform status</a>
+      <a routerLink="/architecture" routerLinkActive="active" ariaCurrentWhenActive="page">Architecture</a>
     </footer>
   </aside>
 
-  <main class="content" id="content">
+  <main class="content" id="content" tabindex="-1">
     <router-outlet />
   </main>
 
   <aside class="right right-rail" aria-label="Community context rail">
     @if (authService.isAuthenticated()) {
       <section class="card">
-        <h2>Your connections</h2>
+        <div class="rail-card-head">
+          <h2>Your connections</h2>
+          <a routerLink="/friends" class="rail-see-all">See all</a>
+        </div>
         @if (railFriends().length > 0) {
           @for (friend of railFriends(); track friend.userId) {
             <a class="row rail-item-link" [routerLink]="['/users', friend.userId]">
@@ -157,7 +197,10 @@
       </section>
 
       <section class="card">
-        <h2>Recent activity</h2>
+        <div class="rail-card-head">
+          <h2>Recent activity</h2>
+          <a routerLink="/notifications" class="rail-see-all">See all</a>
+        </div>
         @if (railNotifications().length > 0) {
           @for (item of railNotifications(); track item.id) {
             <div class="row rail-activity-row">
@@ -195,29 +238,34 @@
   </aside>
 </div>
 
-<nav class="mobile mobile-nav" aria-label="Mobile navigation">
-  <a routerLink="/feed" routerLinkActive="active">
+<nav class="mobile mobile-nav" role="navigation" aria-label="Mobile navigation">
+  <a routerLink="/feed" routerLinkActive="active" ariaCurrentWhenActive="page">
     <span class="icon" aria-hidden="true">⌂</span><span>Feed</span>
   </a>
-  <a routerLink="/search" routerLinkActive="active">
+  <a routerLink="/search" routerLinkActive="active" ariaCurrentWhenActive="page">
     <span class="icon" aria-hidden="true">⌕</span><span>Search</span>
   </a>
 
   @if (authService.isAuthenticated()) {
-    <a routerLink="/friends" routerLinkActive="active">
+    <a routerLink="/friends" routerLinkActive="active" ariaCurrentWhenActive="page">
       <span class="icon" aria-hidden="true">♧</span><span>Friends</span>
     </a>
-    <a routerLink="/notifications" routerLinkActive="active">
+    <a routerLink="/notifications" routerLinkActive="active" ariaCurrentWhenActive="page">
       <span class="icon" aria-hidden="true">♢</span><span>Activity</span>
     </a>
-    <a routerLink="/profile" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }">
+    <a
+      routerLink="/profile"
+      routerLinkActive="active"
+      [routerLinkActiveOptions]="{ exact: true }"
+      ariaCurrentWhenActive="page"
+    >
       <span class="icon" aria-hidden="true">◎</span><span>Profile</span>
     </a>
   } @else {
-    <a routerLink="/login" routerLinkActive="active">
+    <a routerLink="/login" routerLinkActive="active" ariaCurrentWhenActive="page">
       <span class="icon" aria-hidden="true">→</span><span>Sign in</span>
     </a>
-    <a routerLink="/register" routerLinkActive="active">
+    <a routerLink="/register" routerLinkActive="active" ariaCurrentWhenActive="page">
       <span class="icon" aria-hidden="true">+</span><span>Register</span>
     </a>
   }

@@ -26,39 +26,40 @@ import { Component, computed, input } from '@angular/core';
         flex: 0 0 auto;
         border-radius: 50%;
         overflow: hidden;
-        background: #d3e5eb;
-        color: #244959;
-        font-weight: 700;
+        background: linear-gradient(135deg, #6950c9, #3158d5);
+        color: #ffffff;
+        border: 2px solid var(--surface);
+        font-weight: 800;
         user-select: none;
       }
       .avatar-alt {
-        background: #e6d9ed;
-        color: #683f78;
+        background: linear-gradient(130deg, #4b6cb7, #182848);
+        color: #ffffff;
       }
       .avatar-warm {
-        background: #f1dfbf;
-        color: #704f23;
+        background: linear-gradient(130deg, #b85d43, #9e3f4d);
+        color: #ffffff;
       }
       .avatar-sm {
-        width: 36px;
-        height: 36px;
+        width: 35px;
+        height: 35px;
         font-size: 12px;
       }
       .avatar-md {
-        width: 44px;
-        height: 44px;
-        font-size: 15px;
+        width: 42px;
+        height: 42px;
+        font-size: 14px;
       }
       .avatar-lg {
         width: 52px;
         height: 52px;
-        font-size: 15px;
+        font-size: 16px;
       }
       .avatar-xl {
-        width: 84px;
-        height: 84px;
-        font-size: 26px;
-        border: 4px solid var(--surface);
+        width: 96px;
+        height: 96px;
+        font-size: 30px;
+        border: 5px solid var(--surface);
       }
       .avatar-img {
         width: 100%;

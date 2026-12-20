@@ -71,8 +71,11 @@ describe('App', () => {
     expect(primaryNav?.textContent).not.toContain('Platform status');
     expect(opsNav?.textContent).toContain('Platform status');
     expect(opsNav?.textContent).toContain('Architecture');
+    expect(mobileNav?.getAttribute('role')).toBe('navigation');
+    expect(mobileNav?.getAttribute('aria-label')).toBe('Mobile navigation');
     expect(mobileNav?.textContent).toContain('Feed');
     expect(mobileNav?.textContent).toContain('Search');
+    expect(compiled.querySelector('.top-search input')?.getAttribute('aria-label')).toBe('Search people and posts');
     expect(rightRail?.textContent).toContain('Join the conversation');
   });
 
@@ -126,5 +129,41 @@ describe('App', () => {
     expect(nextTheme).not.toBe(initialTheme);
     expect(document.documentElement.getAttribute('data-theme')).toBe(nextTheme);
     expect(button.getAttribute('aria-pressed')).toBe(String(nextTheme === 'dark'));
+  });
+
+  it('should render skip link, original S brand mark, and left-rail theme toggle', () => {
+    const { fixture } = setup(false);
+    const compiled = fixture.nativeElement as HTMLElement;
+
+    const skipLink = compiled.querySelector('a.skip-link') as HTMLAnchorElement | null;
+    expect(skipLink).not.toBeNull();
+    expect(skipLink?.getAttribute('href')).toBe('#content');
+    expect(compiled.querySelector('.brand .mark')?.textContent?.trim()).toBe('S');
+
+    const railThemeBtn = compiled.querySelector('.rail-theme-btn') as HTMLButtonElement | null;
+    expect(railThemeBtn).not.toBeNull();
+    const initialDark = fixture.componentInstance.themeService.isDark();
+    railThemeBtn?.click();
+    fixture.detectChanges();
+    expect(fixture.componentInstance.themeService.isDark()).toBe(!initialDark);
+    expect(railThemeBtn?.getAttribute('aria-pressed')).toBe(String(!initialDark));
+  });
+
+  it('should detect auth routes and toggle auth-layout class on shell', () => {
+    const { fixture } = setup(false);
+    const compiled = fixture.nativeElement as HTMLElement;
+    const shell = compiled.querySelector('.shell') as HTMLElement;
+
+    expect(fixture.componentInstance.isAuthRoute()).toBe(false);
+    expect(shell.classList.contains('auth-layout')).toBe(false);
+
+    fixture.componentInstance.currentUrl.set('/login?reason=session-expired');
+    fixture.detectChanges();
+    expect(fixture.componentInstance.isAuthRoute()).toBe(true);
+    expect(shell.classList.contains('auth-layout')).toBe(true);
+
+    fixture.componentInstance.currentUrl.set('/registration');
+    fixture.detectChanges();
+    expect(fixture.componentInstance.isAuthRoute()).toBe(true);
   });
 });

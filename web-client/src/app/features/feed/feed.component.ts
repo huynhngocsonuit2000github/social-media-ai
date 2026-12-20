@@ -47,7 +47,7 @@ import { SkeletonComponent } from '../../shared/components/skeleton/skeleton.com
 
         <div class="line"></div>
 
-        <div class="row spread">
+        <div class="row spread composer-footer">
           <div class="row">
             <select name="newAudience" [(ngModel)]="newAudience" aria-label="Audience">
               <option value="Public">Public</option>
@@ -150,7 +150,7 @@ import { SkeletonComponent } from '../../shared/components/skeleton/skeleton.com
                 aria-label="Edit post text"
               ></textarea>
               <div class="line"></div>
-              <div class="row spread">
+              <div class="row spread" style="flex-wrap: wrap">
                 <select name="editAudience-{{ post.id }}" [(ngModel)]="editAudience" aria-label="Edit audience">
                   <option value="Public">Public</option>
                   <option value="Friends">Friends</option>
@@ -271,6 +271,7 @@ import { SkeletonComponent } from '../../shared/components/skeleton/skeleton.com
   styles: [`
     :host { display: block; min-width: 0; }
     .composer-row { align-items: flex-start; }
+    .composer-footer { flex-wrap: wrap; }
     .owner-menu { margin-top: 12px; justify-content: flex-end; }
     .edit-box { margin-top: 14px; }
     .comments-section { margin-top: 6px; }

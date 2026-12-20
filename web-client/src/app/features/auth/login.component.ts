@@ -1,7 +1,7 @@
 import { CommonModule } from '@angular/common';
-import { Component, inject, signal } from '@angular/core';
+import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AuthService } from '../../core/services/auth.service';
 
 @Component({
@@ -9,107 +9,83 @@ import { AuthService } from '../../core/services/auth.service';
   standalone: true,
   imports: [CommonModule, FormsModule, RouterLink],
   template: `
-    <section class="auth-card">
-      <h1>Sign In</h1>
-      <p class="subtitle">Sign in with your username or email.</p>
+    <div class="auth-shell">
+      <div class="auth-story" aria-hidden="true">
+        <span class="auth-story-mark">S</span>
+        <h2>Connect. Share. Belong.</h2>
+        <p>Keep up with friends, share updates with your chosen audience, and stay notified of every conversation.</p>
+      </div>
 
-      @if (errorMessage()) {
-        <p class="error-banner" role="alert">{{ errorMessage() }}</p>
-      }
+      <section class="auth-panel" aria-labelledby="login-heading">
+        <h1 id="login-heading">Sign In</h1>
+        <p class="subtitle">Sign in with your username or email.</p>
 
-      <form (ngSubmit)="submit()">
-        <label>
-          Username or Email
+        @if (sessionExpiredNotice()) {
+          <p class="notice" role="status" style="margin: 0 0 14px">
+            Your session expired. Please sign in again to continue.
+          </p>
+        }
+
+        @if (errorMessage()) {
+          <p class="error-banner" role="alert">{{ errorMessage() }}</p>
+        }
+
+        <form (ngSubmit)="submit()">
+          <label for="login-identifier">Username or Email</label>
           <input
+            id="login-identifier"
             type="text"
             name="identifier"
             [(ngModel)]="identifier"
             required
             autocomplete="username"
           />
-        </label>
 
-        <label>
-          Password
+          <label for="login-password">Password</label>
           <input
+            id="login-password"
             type="password"
             name="password"
             [(ngModel)]="password"
             required
             autocomplete="current-password"
           />
-        </label>
 
-        <button type="submit" [disabled]="submitting()">
-          {{ submitting() ? 'Signing in...' : 'Sign In' }}
-        </button>
-      </form>
+          <button type="submit" class="primary" [disabled]="submitting()">
+            {{ submitting() ? 'Signing in...' : 'Sign In' }}
+          </button>
+        </form>
 
-      <p class="switch-link">
-        Need an account? <a routerLink="/register">Create one</a>
-      </p>
-    </section>
+        <p class="switch-link">
+          Need an account? <a routerLink="/register" class="accent-link">Create one</a>
+        </p>
+      </section>
+    </div>
   `,
   styles: [`
-    .auth-card {
-      max-width: 420px;
-      margin: 2rem auto;
-      padding: 1.5rem;
-      border: 1px solid var(--border-color);
-      border-radius: var(--radius-md);
-      background: var(--bg-surface);
-      box-shadow: var(--shadow-sm);
-    }
-    label {
-      display: block;
-      margin-bottom: 1rem;
-      font-weight: 500;
-    }
-    input {
-      display: block;
-      width: 100%;
-      margin-top: 0.25rem;
-      padding: 0.5rem 0.65rem;
-      border: 1px solid var(--border-strong);
-      border-radius: var(--radius-sm);
-      background: var(--bg-page);
-      color: var(--text-primary);
-      box-sizing: border-box;
-    }
-    button {
-      width: 100%;
-      padding: 0.65rem;
-      border: none;
-      border-radius: var(--radius-sm);
-      background: var(--accent);
-      color: var(--accent-text);
-      font-weight: 600;
-      cursor: pointer;
-    }
-    .error-banner {
-      padding: 0.6rem;
-      margin-bottom: 1rem;
-      border-radius: var(--radius-sm);
-      background: var(--err-bg);
-      color: var(--err-text);
-    }
-    .switch-link {
-      margin-top: 1rem;
-      text-align: center;
-    }
+    :host { display: block; min-width: 0; }
   `]
 })
-export class LoginComponent {
+export class LoginComponent implements OnInit {
   private readonly authService = inject(AuthService);
   private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute, { optional: true });
 
   identifier = '';
   password = '';
   readonly submitting = signal(false);
   readonly errorMessage = signal<string | null>(null);
+  readonly sessionExpiredNotice = signal(false);
+
+  ngOnInit(): void {
+    this.route?.queryParamMap?.subscribe((params) => {
+      this.sessionExpiredNotice.set(params.get('reason') === 'session-expired');
+    });
+  }
 
   submit(): void {
     this.errorMessage.set(null);
+    this.sessionExpiredNotice.set(false);
     this.submitting.set(true);
 
     this.authService.login({ identifier: this.identifier, password: this.password }).subscribe({
