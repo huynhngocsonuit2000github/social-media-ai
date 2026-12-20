@@ -56,9 +56,9 @@ import { Component, computed, input } from '@angular/core';
         font-size: 16px;
       }
       .avatar-xl {
-        width: 96px;
-        height: 96px;
-        font-size: 30px;
+        width: 102px;
+        height: 102px;
+        font-size: 32px;
         border: 5px solid var(--surface);
       }
       .avatar-img {
@@ -71,6 +71,11 @@ import { Component, computed, input } from '@angular/core';
         line-height: 1;
       }
       @media (max-width: 767px) {
+        .avatar-xl {
+          width: 78px;
+          height: 78px;
+          font-size: 22px;
+        }
         .avatar-account {
           width: 36px;
           height: 36px;

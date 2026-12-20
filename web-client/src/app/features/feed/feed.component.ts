@@ -85,7 +85,7 @@ import { SkeletonComponent } from '../../shared/components/skeleton/skeleton.com
       />
     } @else {
       @for (post of posts(); track post.id) {
-        <article class="card post post-card">
+        <article class="card post post-card" [attr.id]="'post-' + post.id">
           <div class="row">
             <a [routerLink]="['/users', post.authorId]" aria-label="View author profile">
               <app-avatar [name]="post.authorDisplayName || post.authorUsername" size="md" />
