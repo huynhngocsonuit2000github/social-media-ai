@@ -230,4 +230,163 @@ describe('FeedComponent', () => {
     loadMoreBtn!.click();
     expect(pagedSetup.postServiceSpy.getFeed).toHaveBeenCalledWith(10, 0, undefined, 'cursor-2');
   });
+
+  it('expands composer rows and counter on focus or content, and collapses after submit', async () => {
+    const { fixture } = setup({ authenticated: true });
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const component = fixture.componentInstance;
+    const compiled = fixture.nativeElement as HTMLElement;
+    const textarea = compiled.querySelector('form.composer-card textarea') as HTMLTextAreaElement;
+
+    expect(textarea.getAttribute('rows')).toBe('2');
+    expect(compiled.textContent).not.toContain('/ 2000');
+
+    textarea.dispatchEvent(new Event('focus'));
+    fixture.detectChanges();
+
+    expect(component.composerExpanded()).toBe(true);
+    expect(textarea.getAttribute('rows')).toBe('4');
+    expect(compiled.textContent).toContain('0 / 2000');
+
+    component.newContent = 'Expanded update';
+    component.createPost();
+    fixture.detectChanges();
+
+    expect(component.composerExpanded()).toBe(false);
+    expect(textarea.getAttribute('rows')).toBe('2');
+    expect(compiled.textContent).not.toContain('/ 2000');
+
+    textarea.value = 'Draft without focus';
+    textarea.dispatchEvent(new Event('input', { bubbles: true }));
+    fixture.detectChanges();
+
+    expect(component.newContent).toBe('Draft without focus');
+    expect(textarea.getAttribute('rows')).toBe('4');
+    expect(compiled.textContent).toContain('19 / 2000');
+  });
+
+  it('toggles owner options menu aria-expanded and reveals edit and delete actions', () => {
+    const { fixture } = setup({ authenticated: true });
+    const compiled = fixture.nativeElement as HTMLElement;
+    const optionsBtn = compiled.querySelector('button[aria-label="Post options"]') as HTMLButtonElement;
+
+    expect(optionsBtn).not.toBeNull();
+    expect(optionsBtn.getAttribute('aria-expanded')).toBe('false');
+    expect(optionsBtn.getAttribute('aria-controls')).toBeNull();
+    expect(compiled.querySelector('.owner-menu')).toBeNull();
+
+    optionsBtn.click();
+    fixture.detectChanges();
+
+    expect(optionsBtn.getAttribute('aria-expanded')).toBe('true');
+    expect(optionsBtn.getAttribute('aria-controls')).toBe('owner-menu-post-1');
+    const ownerMenu = compiled.querySelector('#owner-menu-post-1');
+    expect(ownerMenu).not.toBeNull();
+    expect(ownerMenu?.textContent).toContain('Edit');
+    expect(ownerMenu?.textContent).toContain('Delete');
+
+    optionsBtn.click();
+    fixture.detectChanges();
+
+    expect(optionsBtn.getAttribute('aria-expanded')).toBe('false');
+    expect(optionsBtn.getAttribute('aria-controls')).toBeNull();
+    expect(compiled.querySelector('.owner-menu')).toBeNull();
+  });
+
+  it('renders non-owner action as a profile link and hides decorative engagement glyphs', () => {
+    const otherPost: PostResponse = {
+      ...samplePost,
+      id: 'post-2',
+      authorId: 'user-2',
+      authorUsername: 'bob',
+      authorDisplayName: 'Bob Smith'
+    };
+    const { fixture } = setup({ authenticated: true, posts: [otherPost] });
+    const compiled = fixture.nativeElement as HTMLElement;
+
+    expect(compiled.querySelector('button[aria-label="Post options"]')).toBeNull();
+    const profileLink = compiled.querySelector('a.icon-btn[aria-label="View author profile"]') as HTMLAnchorElement | null;
+    expect(profileLink).not.toBeNull();
+    expect(profileLink?.getAttribute('href')).toBe('/users/user-2');
+    expect(profileLink?.querySelector('span[aria-hidden="true"]')?.textContent?.trim()).toBe('···');
+
+    expect(compiled.querySelector('.stats span[aria-hidden="true"]')?.textContent).toContain('♡');
+    expect(compiled.querySelector('.btn-like span[aria-hidden="true"]')?.textContent?.trim()).toBe('♡');
+    expect(compiled.querySelector('.btn-comment span[aria-hidden="true"]')?.textContent?.trim()).toBe('▤');
+  });
+
+  it('toggles comment button aria-expanded and aria-controls', () => {
+    const { fixture } = setup({ authenticated: true });
+    const compiled = fixture.nativeElement as HTMLElement;
+    const commentToggle = compiled.querySelector('.btn-comment') as HTMLButtonElement;
+
+    expect(commentToggle.getAttribute('aria-expanded')).toBe('false');
+    expect(commentToggle.getAttribute('aria-controls')).toBeNull();
+    expect(compiled.querySelector('#comments-post-1')).toBeNull();
+
+    commentToggle.click();
+    fixture.detectChanges();
+
+    expect(commentToggle.getAttribute('aria-expanded')).toBe('true');
+    expect(commentToggle.getAttribute('aria-controls')).toBe('comments-post-1');
+    expect(compiled.querySelector('#comments-post-1')).not.toBeNull();
+
+    commentToggle.click();
+    fixture.detectChanges();
+
+    expect(commentToggle.getAttribute('aria-expanded')).toBe('false');
+    expect(commentToggle.getAttribute('aria-controls')).toBeNull();
+    expect(compiled.querySelector('#comments-post-1')).toBeNull();
+  });
+
+  it('deduplicates posts on initial load and cursor pagination', () => {
+    const duplicatePost: PostResponse = { ...samplePost };
+    const { fixture, postServiceSpy } = setup({ posts: [samplePost, duplicatePost], hasMore: true });
+    const component = fixture.componentInstance;
+
+    expect(component.posts().map((p) => p.id)).toEqual(['post-1']);
+
+    const secondPagePost: PostResponse = {
+      ...samplePost,
+      id: 'post-2',
+      content: 'Second page post'
+    };
+    postServiceSpy.getFeed.mockReturnValueOnce(
+      of({
+        posts: [duplicatePost, secondPagePost],
+        totalCount: 2,
+        hasMore: false,
+        nextCursor: null
+      })
+    );
+
+    component.loadMore();
+    fixture.detectChanges();
+
+    expect(postServiceSpy.getFeed).toHaveBeenCalledWith(10, 0, undefined, 'cursor-2');
+    expect(component.posts().map((p) => p.id)).toEqual(['post-1', 'post-2']);
+    expect(component.hasMore()).toBe(false);
+  });
+
+  it('renders non-owner options as a profile link and marks engagement icons aria-hidden', () => {
+    const nonOwnerPost: PostResponse = {
+      ...samplePost,
+      id: 'post-other',
+      authorId: 'user-2',
+      authorUsername: 'bob',
+      authorDisplayName: 'Bob Smith'
+    };
+    const { fixture } = setup({ authenticated: true, posts: [nonOwnerPost] });
+    const compiled = fixture.nativeElement as HTMLElement;
+
+    const profileLink = compiled.querySelector('a.icon-btn[aria-label="View author profile"]');
+    expect(profileLink).not.toBeNull();
+    expect(compiled.querySelector('button.icon-btn[aria-label="Post options"]')).toBeNull();
+
+    const likeIcon = compiled.querySelector('.btn-like span[aria-hidden="true"]');
+    const commentIcon = compiled.querySelector('.btn-comment span[aria-hidden="true"]');
+    expect(likeIcon).not.toBeNull();
+    expect(commentIcon).not.toBeNull();
+  });
 });
