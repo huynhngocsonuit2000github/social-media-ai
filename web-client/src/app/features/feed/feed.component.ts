@@ -110,25 +110,26 @@ import { SkeletonComponent } from '../../shared/components/skeleton/skeleton.com
                 class="icon-btn"
                 (click)="toggleOwnerMenu(post.id)"
                 [attr.aria-expanded]="ownerMenuPostId() === post.id"
+                [attr.aria-controls]="ownerMenuPostId() === post.id && editingPostId() !== post.id ? 'owner-menu-' + post.id : null"
                 aria-label="Post options"
                 title="Post options"
               >
-                ···
+                <span aria-hidden="true">···</span>
               </button>
             } @else {
-              <button
-                type="button"
+              <a
                 class="icon-btn"
-                aria-label="Post options"
+                aria-label="View author profile"
+                title="View author profile"
                 [routerLink]="['/users', post.authorId]"
               >
-                ···
-              </button>
+                <span aria-hidden="true">···</span>
+              </a>
             }
           </div>
 
           @if (isOwner(post) && ownerMenuPostId() === post.id && editingPostId() !== post.id) {
-            <div class="row owner-menu">
+            <div class="row owner-menu" [id]="'owner-menu-' + post.id">
               <button type="button" class="secondary" (click)="startEdit(post)">Edit</button>
               <button
                 type="button"
@@ -177,7 +178,7 @@ import { SkeletonComponent } from '../../shared/components/skeleton/skeleton.com
           }
 
           <div class="stats">
-            <span>♡ {{ post.likeCount }} {{ post.likeCount === 1 ? 'like' : 'likes' }}</span>
+            <span><span aria-hidden="true">♡ </span>{{ post.likeCount }} {{ post.likeCount === 1 ? 'like' : 'likes' }}</span>
             <span>{{ post.commentCount }} {{ post.commentCount === 1 ? 'comment' : 'comments' }}</span>
           </div>
 
@@ -190,21 +191,22 @@ import { SkeletonComponent } from '../../shared/components/skeleton/skeleton.com
               [disabled]="!authService.isAuthenticated() || likingPostId() === post.id"
               (click)="toggleLike(post)"
             >
-              ♡ {{ post.isLikedByCurrentUser ? 'Liked' : 'Like' }}
+              <span aria-hidden="true">♡</span> {{ post.isLikedByCurrentUser ? 'Liked' : 'Like' }}
             </button>
             <button
               type="button"
               class="btn-comment"
               [class.liked]="isCommentsExpanded(post.id)"
               [attr.aria-expanded]="isCommentsExpanded(post.id)"
+              [attr.aria-controls]="isCommentsExpanded(post.id) ? 'comments-' + post.id : null"
               (click)="toggleComments(post.id)"
             >
-              ▤ Comment
+              <span aria-hidden="true">▤</span> Comment
             </button>
           </div>
 
           @if (isCommentsExpanded(post.id)) {
-            <div class="comments-section">
+            <div class="comments-section" [id]="'comments-' + post.id">
               <div class="line"></div>
 
               @if (loadingCommentsPostId() === post.id) {
@@ -315,7 +317,13 @@ export class FeedComponent implements OnInit, AfterViewInit, OnDestroy {
   readonly submittingCommentPostId = signal<string | null>(null);
   readonly commentDrafts = signal<Record<string, string>>({});
 
-  newContent = '';
+  private readonly _newContent = signal('');
+  get newContent(): string {
+    return this._newContent();
+  }
+  set newContent(value: string) {
+    this._newContent.set(value);
+  }
   newAudience: PostAudience = 'Public';
   editContent = '';
   editAudience: PostAudience = 'Public';
@@ -429,7 +437,7 @@ export class FeedComponent implements OnInit, AfterViewInit, OnDestroy {
 
     this.postService.createPost({ content: trimmed, audience: this.newAudience }).subscribe({
       next: (created) => {
-        this.posts.update((current) => [created, ...current]);
+        this.posts.update((current) => this.deduplicatePosts([created, ...current]));
         this.newContent = '';
         this.newAudience = 'Public';
         this.composerExpanded.set(false);

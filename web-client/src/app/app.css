@@ -188,7 +188,6 @@
 .nav a.active {
   background: var(--soft);
   color: var(--soft-text);
-  box-shadow: inset 3px 0 0 var(--brand);
 }
 
 .nav a:hover:not(.active) {
