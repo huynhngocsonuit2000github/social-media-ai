@@ -1,25 +1,36 @@
 :root {
   color-scheme: light;
-  --page: #edf3f2;
-  --surface: #fff;
-  --ink: #172e34;
-  --muted: #64777a;
-  --line: #d9e4e1;
-  --accent: #096b65;
-  --soft: #d9f0e9;
-  --on: #fff;
-  --shadow: 0 2px 12px #173f3510;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif;
 
-  /* Semantic aliases retained for shared auth/ops surfaces */
-  --bg-page: var(--page);
+  /* Modern Blue Concept A core tokens */
+  --brand: #3158D5;
+  --brand-hover: #2448C3;
+  --brand-text: #3158D5;
+  --soft: #DCE5FF;
+  --soft-text: #2448C3;
+  --canvas: #F6F8FC;
+  --surface: #FFFFFF;
+  --field: #F0F3F9;
+  --ink: #17213A;
+  --muted: #5D6982;
+  --line: #E5EAF2;
+  --on: #FFFFFF;
+  --shadow: 0 3px 18px rgba(20, 40, 90, 0.065);
+  --radius: 16px;
+
+  /* Backwards-compatible semantic aliases */
+  --page: var(--canvas);
+  --accent: var(--brand);
+  --accent-hover: var(--brand-hover);
+  --bg-page: var(--canvas);
   --bg-surface: var(--surface);
-  --bg-subtle: var(--page);
+  --bg-subtle: var(--field);
   --text-primary: var(--ink);
   --text-secondary: var(--muted);
   --text-muted: var(--muted);
   --border-color: var(--line);
   --border-subtle: var(--line);
-  --border-strong: var(--line);
+  --border-strong: #CDD6E6;
   --accent-soft: var(--soft);
   --accent-text: var(--on);
   --shadow-sm: var(--shadow);
@@ -27,25 +38,56 @@
   --radius-sm: 10px;
   --radius-md: 16px;
   --radius-full: 9999px;
-  --err-bg: #fdecec;
-  --err-text: #9e2a2b;
-  --err-border: #f3c4c4;
+
+  /* Status tokens (WCAG AA verified) */
+  --ok-bg: #E6F6EC;
+  --ok-text: #146C38;
+  --warn-bg: #FEF3C7;
+  --warn-text: #92400E;
+  --warn-border: #F59E0B;
+  --err-bg: #FDECEC;
+  --err-text: #A31B2C;
+  --err-border: #F3C4C4;
+
+  /* Hero & cover gradients */
+  --cover-gradient: linear-gradient(115deg, #1D3990, #4A84DB 55%, #B7D8FB);
+  --auth-gradient: linear-gradient(145deg, #142F85, #2448C3 60%, #3158D5);
+  --notice-muted: #3E4D6B;
+  --skeleton-base: #E8EDF7;
+  --skeleton-shine: #F4F7FC;
 }
 
 html[data-theme='dark'] {
   color-scheme: dark;
-  --page: #122322;
-  --surface: #1b302f;
-  --ink: #f1f7f5;
-  --muted: #adbfba;
-  --line: #344b47;
-  --accent: #7bd5bc;
-  --soft: #294b43;
-  --on: #112c26;
-  --shadow: none;
-  --err-bg: #452124;
-  --err-text: #ffb4b4;
-  --err-border: #6f3338;
+  --brand: #7295FF;
+  --brand-hover: #98B1FF;
+  --brand-text: #98B1FF;
+  --soft: #293F75;
+  --soft-text: #B9CBFF;
+  --canvas: #101623;
+  --surface: #1B2536;
+  --field: #283449;
+  --ink: #EDF2FF;
+  --muted: #A2B0CB;
+  --line: #344058;
+  --on: #0E1525;
+  --shadow: 0 5px 22px rgba(0, 0, 0, 0.19);
+  --border-strong: #445370;
+
+  --ok-bg: #163626;
+  --ok-text: #6EE7A8;
+  --warn-bg: #3D2C12;
+  --warn-text: #FCD34D;
+  --warn-border: #7A581C;
+  --err-bg: #421D24;
+  --err-text: #FDA4AF;
+  --err-border: #7A2E3A;
+
+  --cover-gradient: linear-gradient(115deg, #142B6E, #2E5CB8 60%, #4E7CE0);
+  --auth-gradient: linear-gradient(145deg, #0E2261, #1C3BA3 58%, #2E56CC);
+  --notice-muted: #C4D0E8;
+  --skeleton-base: #243147;
+  --skeleton-shine: #2E3E59;
 }
 
 *,
@@ -58,9 +100,10 @@ html,
 body {
   margin: 0;
   min-height: 100%;
-  background: var(--page);
+  overflow-x: clip;
+  background: var(--canvas);
   color: var(--ink);
-  font: 15px/1.5 Arial, sans-serif;
+  font: 14px/1.5 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -77,20 +120,13 @@ select {
   color: inherit;
 }
 
-button,
-a,
-input,
-textarea,
-select {
-  outline-offset: 3px;
-}
-
 button:focus-visible,
 a:focus-visible,
 input:focus-visible,
 textarea:focus-visible,
 select:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 3px solid var(--brand);
+  outline-offset: 2px;
 }
 
 button,
@@ -103,29 +139,51 @@ button {
   background: none;
 }
 
-/* Shared Design Target Primitives (exact layout/spacing/typography contract) */
+/* Skip link for keyboard navigation */
+.skip-link {
+  position: fixed;
+  top: -100px;
+  left: 16px;
+  z-index: 100;
+  background: var(--brand);
+  color: var(--on);
+  padding: 10px 16px;
+  border-radius: 10px;
+  font-weight: 700;
+  box-shadow: var(--shadow);
+  transition: top 0.15s ease;
+}
+
+.skip-link:focus,
+.skip-link:focus-visible {
+  top: 12px;
+}
+
+/* Shared Design Target Primitives */
 .heading {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  margin: 0 0 16px;
+  margin: 6px 0 18px;
 }
 
 .heading h1 {
-  font-size: 26px;
+  font-size: 24px;
   letter-spacing: -0.7px;
   margin: 0;
-  font-weight: 750;
+  font-weight: 800;
+  line-height: 1.25;
 }
 
 .card {
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: 16px;
+  border-radius: var(--radius);
   box-shadow: var(--shadow);
-  padding: 20px;
-  margin-bottom: 16px;
+  padding: 19px;
+  margin-bottom: 17px;
+  min-width: 0;
 }
 
 .line {
@@ -154,62 +212,68 @@ button {
 }
 
 .small {
-  font-size: 13px;
+  font-size: 12.5px;
   color: var(--muted);
 }
 
 .name {
-  font-weight: 700;
+  font-weight: 750;
   overflow-wrap: anywhere;
 }
 
 .title {
-  font-size: 17px;
-  font-weight: 700;
+  font-size: 16px;
+  font-weight: 800;
   margin: 0 0 14px;
   letter-spacing: -0.25px;
 }
 
 .icon {
-  font-size: 21px;
+  font-size: 19px;
   line-height: 1;
   min-width: 24px;
   text-align: center;
 }
 
 .icon-btn {
-  width: 42px;
-  height: 42px;
-  border-radius: 12px;
-  background: var(--page);
+  width: 40px;
+  height: 40px;
+  border-radius: 11px;
+  background: var(--field);
+  color: var(--ink);
   display: inline-grid;
   place-items: center;
   position: relative;
-  transition: background-color 0.15s ease;
+  flex-shrink: 0;
+  transition: background-color 0.15s ease, color 0.15s ease;
 }
 
 .icon-btn:hover {
   background: var(--soft);
-  color: var(--accent);
+  color: var(--soft-text);
 }
 
 .primary,
 .secondary {
   border-radius: 10px;
-  padding: 10px 16px;
-  font-weight: 700;
+  padding: 9px 15px;
+  font-weight: 750;
   white-space: nowrap;
-  min-height: 42px;
+  min-height: 40px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
-  transition: opacity 0.15s ease, background-color 0.15s ease;
+  transition: opacity 0.15s ease, background-color 0.15s ease, color 0.15s ease;
 }
 
 .primary {
-  background: var(--accent);
+  background: var(--brand);
   color: var(--on);
+}
+
+.primary:hover:not(:disabled) {
+  background: var(--brand-hover);
 }
 
 .primary:disabled,
@@ -220,7 +284,11 @@ button {
 
 .secondary {
   background: var(--soft);
-  color: var(--accent);
+  color: var(--soft-text);
+}
+
+.secondary:hover:not(:disabled) {
+  filter: brightness(0.96);
 }
 
 .chip {
@@ -230,14 +298,20 @@ button {
   padding: 9px 15px;
   border-radius: 10px;
   font-weight: 700;
-  background: var(--page);
+  background: var(--field);
   color: var(--muted);
-  min-height: 42px;
+  min-height: 40px;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.chip:hover {
+  background: var(--soft);
+  color: var(--soft-text);
 }
 
 .chip.active {
   background: var(--soft);
-  color: var(--accent);
+  color: var(--soft-text);
 }
 
 .tabs {
@@ -248,38 +322,42 @@ button {
 }
 
 .query {
-  font-size: 15px;
-  border-radius: 10px;
-  border: 1px solid var(--line);
-  background: var(--page);
-  padding: 12px;
+  font-size: 14px;
+  border-radius: 12px;
+  border: 1px solid var(--border-strong);
+  background: var(--field);
+  padding: 11px 14px;
   width: 100%;
   min-width: 0;
+  color: var(--ink);
 }
 
 .composer textarea {
   width: 100%;
   min-height: 54px;
   resize: vertical;
-  border: 0;
-  border-radius: 12px;
-  background: var(--page);
-  padding: 15px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--field);
+  padding: 13px 16px;
   display: block;
+  color: var(--ink);
 }
 
 .composer select {
-  border: 1px solid var(--line);
-  border-radius: 9px;
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
   background: var(--surface);
-  padding: 9px;
-  font-size: 14px;
+  padding: 8px 10px;
+  font-size: 13.5px;
+  min-height: 40px;
+  color: var(--ink);
 }
 
 .post p {
-  font-size: 16px;
-  line-height: 1.65;
-  margin: 17px 0;
+  font-size: 14.5px;
+  line-height: 1.55;
+  margin: 14px 0;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
 }
@@ -287,8 +365,9 @@ button {
 .stats {
   display: flex;
   justify-content: space-between;
-  font-size: 13px;
+  font-size: 12.5px;
   color: var(--muted);
+  padding-top: 2px;
 }
 
 .actions {
@@ -301,24 +380,30 @@ button {
 
 .actions button {
   flex: 1;
-  min-height: 44px;
-  border-radius: 9px;
-  font-weight: 600;
+  min-height: 42px;
+  border-radius: 10px;
+  font-weight: 700;
   color: var(--muted);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
+  transition: background-color 0.15s ease, color 0.15s ease;
 }
 
-.actions button:hover,
+.actions button:hover:not(:disabled),
 .actions button.liked {
   background: var(--soft);
-  color: var(--accent);
+  color: var(--soft-text);
+}
+
+.actions button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
 }
 
 .comment {
-  background: var(--page);
+  background: var(--field);
   border-radius: 12px;
   padding: 10px 13px;
   flex: 1;
@@ -328,9 +413,10 @@ button {
 .person {
   display: flex;
   align-items: center;
-  gap: 13px;
-  padding: 16px 0;
+  gap: 12px;
+  padding: 14px 0;
   border-bottom: 1px solid var(--line);
+  min-width: 0;
 }
 
 .person:last-child {
@@ -343,12 +429,12 @@ button {
 }
 
 .cover {
-  height: 156px;
-  background: linear-gradient(115deg, #144b49, #3c9786 65%, #b3d9cc);
+  height: 180px;
+  background: var(--cover-gradient);
   background-size: cover;
   background-position: center;
-  border-radius: 14px 14px 0 0;
-  margin: -20px -20px 0;
+  border-radius: 15px 15px 0 0;
+  margin: -19px -19px 0;
 }
 
 .identity {
@@ -358,20 +444,26 @@ button {
 .identity .avatar-host,
 .identity app-avatar {
   display: inline-block;
-  margin-top: -48px;
+  margin-top: -50px;
 }
 
 .identity h1 {
-  margin: 6px 0 0;
-  font-size: 27px;
-  letter-spacing: -0.5px;
+  margin: 6px 0 2px;
+  font-size: 24px;
+  letter-spacing: -0.6px;
+  font-weight: 800;
 }
 
 .notice {
-  border-left: 3px solid var(--accent);
-  padding: 12px;
-  border-radius: 10px;
+  border-left: 3px solid var(--brand);
+  padding: 12px 14px;
+  border-radius: 11px;
   background: var(--soft);
+  color: var(--ink);
+}
+
+.notice .small {
+  color: var(--notice-muted);
 }
 
 .error-banner {
@@ -384,13 +476,149 @@ button {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  flex-wrap: wrap;
+  gap: 10px;
 }
 
 .accent-link {
-  color: var(--accent);
-  font-weight: 700;
+  color: var(--brand-text);
+  font-weight: 750;
   display: inline-block;
+}
+
+.accent-link:hover {
+  text-decoration: underline;
+}
+
+.skeleton-line {
+  display: block;
+  border-radius: 8px;
+  background: linear-gradient(90deg, var(--skeleton-base) 25%, var(--skeleton-shine) 50%, var(--skeleton-base) 75%);
+  background-size: 200% 100%;
+  animation: skeleton-shimmer 1.4s ease-in-out infinite;
+}
+
+@keyframes skeleton-shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton-line {
+    animation: none;
+    background: var(--skeleton-base);
+  }
+}
+
+/* Split Auth Shell (Concept A) */
+.auth-shell {
+  max-width: 970px;
+  margin: 32px auto;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  background: var(--surface);
+  border-radius: 24px;
+  box-shadow: var(--shadow);
+  overflow: hidden;
+  border: 1px solid var(--line);
+  min-height: 520px;
+}
+
+.auth-story {
+  background: var(--auth-gradient);
+  padding: 56px 48px;
+  color: #FFFFFF;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 16px;
+}
+
+.auth-story-mark {
+  display: grid;
+  place-items: center;
+  font-size: 28px;
+  font-weight: 900;
+  font-style: italic;
+  border-radius: 14px;
+  color: #3158D5;
+  background: #FFFFFF;
+  width: 48px;
+  height: 48px;
+  transform: rotate(-10deg);
+  margin-bottom: 4px;
+}
+
+.auth-story h2 {
+  margin: 0;
+  font-size: 38px;
+  line-height: 1.12;
+  letter-spacing: -0.9px;
+  color: #FFFFFF;
+}
+
+.auth-story p {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.55;
+  color: rgba(255, 255, 255, 0.92);
+  max-width: 34ch;
+}
+
+.auth-panel {
+  padding: 48px;
+  align-self: center;
+  min-width: 0;
+}
+
+.auth-panel h1 {
+  margin: 0 0 6px;
+  font-size: 24px;
+  letter-spacing: -0.6px;
+  font-weight: 800;
+}
+
+.auth-panel .subtitle {
+  margin: 0 0 20px;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.auth-panel label {
+  display: block;
+  font-weight: 700;
+  font-size: 13.5px;
+  margin: 16px 0 6px;
+  color: var(--ink);
+}
+
+.auth-panel input {
+  display: block;
+  width: 100%;
+  background: var(--field);
+  border: 1px solid var(--border-strong);
+  padding: 12px 14px;
+  border-radius: 11px;
+  color: var(--ink);
+  font-size: 14px;
+}
+
+.auth-panel .primary {
+  width: 100%;
+  padding: 12px 16px;
+  margin-top: 22px;
+  min-height: 44px;
+}
+
+.auth-panel .switch-link {
+  margin: 20px 0 0;
+  text-align: center;
+  color: var(--muted);
+  font-size: 13.5px;
 }
 
 .sr-only {
@@ -427,20 +655,41 @@ button {
   background: var(--err-bg);
 }
 
+@media (max-width: 900px) and (min-width: 768px) {
+  .auth-story {
+    padding: 36px 28px;
+  }
+  .auth-story h2 {
+    font-size: 30px;
+  }
+  .auth-panel {
+    padding: 36px 28px;
+  }
+}
+
 @media (max-width: 767px) {
+  .heading {
+    margin: 2px 0 14px;
+  }
   .heading h1 {
-    font-size: 23px;
+    font-size: 21px;
   }
   .card {
-    padding: 16px;
+    padding: 15px;
     border-radius: 14px;
+    margin-bottom: 12px;
   }
   .cover {
-    margin: -16px -16px 0;
-    height: 130px;
+    margin: -15px -15px 0;
+    height: 145px;
+    border-radius: 13px 13px 0 0;
+  }
+  .identity h1 {
+    font-size: 19px;
   }
   .person {
     flex-wrap: wrap;
+    gap: 10px;
   }
   .person .grow {
     min-width: 110px;
@@ -462,9 +711,34 @@ button {
   }
   .person .primary,
   .person .secondary {
-    padding: 9px 12px;
+    padding: 8px 12px;
+    font-size: 13px;
   }
   .row {
     gap: 9px;
+  }
+  .auth-shell {
+    margin: 8px auto 16px;
+    display: block;
+    min-height: 0;
+    border-radius: 18px;
+  }
+  .auth-story {
+    padding: 26px 22px;
+    gap: 10px;
+  }
+  .auth-story-mark {
+    width: 38px;
+    height: 38px;
+    font-size: 22px;
+  }
+  .auth-story h2 {
+    font-size: 25px;
+  }
+  .auth-panel {
+    padding: 24px 20px;
+  }
+  .auth-panel label {
+    margin: 13px 0 6px;
   }
 }

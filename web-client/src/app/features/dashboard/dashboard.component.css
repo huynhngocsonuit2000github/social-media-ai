@@ -12,7 +12,8 @@
   gap: 1rem;
   background: var(--bg-surface);
   border: 1px solid var(--border-color);
-  border-radius: 12px;
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow);
   padding: 1.5rem;
 }
 
@@ -22,7 +23,7 @@
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.08em;
-  color: var(--accent);
+  color: var(--brand-text);
 }
 
 .hero-card h1 {
@@ -45,16 +46,17 @@
 
 .refresh-btn {
   border: 0;
-  border-radius: 8px;
+  border-radius: 10px;
   padding: 0.65rem 1.1rem;
-  background: var(--accent);
-  color: #ffffff;
-  font-weight: 600;
+  background: var(--brand);
+  color: var(--on);
+  font-weight: 700;
   cursor: pointer;
+  min-height: 40px;
 }
 
 .refresh-btn:hover:not(:disabled) {
-  background: var(--accent-hover);
+  background: var(--brand-hover);
 }
 
 .refresh-btn:disabled {
@@ -70,14 +72,14 @@
 .alert-banner {
   background: var(--warn-bg);
   color: var(--warn-text);
-  border: 1px solid #fcd34d;
-  border-radius: 10px;
+  border: 1px solid var(--warn-border);
+  border-radius: 12px;
   padding: 0.9rem 1rem;
 }
 
 .cards-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
   gap: 1rem;
 }
 
@@ -85,7 +87,8 @@
 .panel {
   background: var(--bg-surface);
   border: 1px solid var(--border-color);
-  border-radius: 12px;
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow);
   padding: 1.25rem;
 }
 

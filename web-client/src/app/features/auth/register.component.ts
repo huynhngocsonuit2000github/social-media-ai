@@ -9,97 +9,84 @@ import { AuthService } from '../../core/services/auth.service';
   standalone: true,
   imports: [CommonModule, FormsModule, RouterLink],
   template: `
-    <section class="auth-card">
-      <h1>Create Account</h1>
-      <p class="subtitle">Register a new persistent account.</p>
+    <div class="auth-shell">
+      <div class="auth-story" aria-hidden="true">
+        <span class="auth-story-mark">S</span>
+        <h2>Join the community.</h2>
+        <p>Create your profile, connect with people you know, and control who sees every post you share.</p>
+      </div>
 
-      @if (errorMessage()) {
-        <p class="error-banner" role="alert">{{ errorMessage() }}</p>
-      }
+      <section class="auth-panel" aria-labelledby="register-heading">
+        <h1 id="register-heading">Create Account</h1>
+        <p class="subtitle">Register a new persistent account.</p>
 
-      <form (ngSubmit)="submit()">
-        <label>
-          Username
-          <input type="text" name="username" [(ngModel)]="username" required minlength="3" />
-        </label>
+        @if (errorMessage()) {
+          <p class="error-banner" role="alert">{{ errorMessage() }}</p>
+        }
 
-        <label>
-          Email
-          <input type="email" name="email" [(ngModel)]="email" required />
-        </label>
+        <form (ngSubmit)="submit()">
+          <label for="register-username">Username</label>
+          <input
+            id="register-username"
+            type="text"
+            name="username"
+            [(ngModel)]="username"
+            required
+            minlength="3"
+            autocomplete="username"
+          />
 
-        <label>
-          Display Name
-          <input type="text" name="displayName" [(ngModel)]="displayName" />
-        </label>
+          <label for="register-email">Email</label>
+          <input
+            id="register-email"
+            type="email"
+            name="email"
+            [(ngModel)]="email"
+            required
+            autocomplete="email"
+          />
 
-        <label>
-          Avatar URL (optional)
-          <input type="url" name="avatarUrl" [(ngModel)]="avatarUrl" />
-        </label>
+          <label for="register-display-name">Display Name</label>
+          <input
+            id="register-display-name"
+            type="text"
+            name="displayName"
+            [(ngModel)]="displayName"
+            autocomplete="name"
+          />
 
-        <label>
-          Password
-          <input type="password" name="password" [(ngModel)]="password" required minlength="6" />
-        </label>
+          <label for="register-avatar-url">Avatar URL (optional)</label>
+          <input
+            id="register-avatar-url"
+            type="url"
+            name="avatarUrl"
+            [(ngModel)]="avatarUrl"
+          />
 
-        <button type="submit" [disabled]="submitting()">
-          {{ submitting() ? 'Creating account...' : 'Register' }}
-        </button>
-      </form>
+          <label for="register-password">Password</label>
+          <input
+            id="register-password"
+            type="password"
+            name="password"
+            [(ngModel)]="password"
+            required
+            minlength="6"
+            autocomplete="new-password"
+          />
 
-      <p class="switch-link">
-        Already have an account? <a routerLink="/login">Sign in</a>
-      </p>
-    </section>
+          <button type="submit" class="primary" [disabled]="submitting()">
+            {{ submitting() ? 'Creating account...' : 'Register' }}
+          </button>
+        </form>
+
+        <p class="switch-link">
+          Already have an account? <a routerLink="/login" class="accent-link">Sign in</a>
+        </p>
+      </section>
+    </div>
   `,
   styles: [`
-    .auth-card {
-      max-width: 420px;
-      margin: 2rem auto;
-      padding: 1.5rem;
-      border: 1px solid var(--border-color);
-      border-radius: var(--radius-md);
-      background: var(--bg-surface);
-      box-shadow: var(--shadow-sm);
-    }
-    label {
-      display: block;
-      margin-bottom: 1rem;
-      font-weight: 500;
-    }
-    input {
-      display: block;
-      width: 100%;
-      margin-top: 0.25rem;
-      padding: 0.5rem 0.65rem;
-      border: 1px solid var(--border-strong);
-      border-radius: var(--radius-sm);
-      background: var(--bg-page);
-      color: var(--text-primary);
-      box-sizing: border-box;
-    }
-    button {
-      width: 100%;
-      padding: 0.65rem;
-      border: none;
-      border-radius: var(--radius-sm);
-      background: var(--accent);
-      color: var(--accent-text);
-      font-weight: 600;
-      cursor: pointer;
-    }
-    .error-banner {
-      padding: 0.6rem;
-      margin-bottom: 1rem;
-      border-radius: var(--radius-sm);
-      background: var(--err-bg);
-      color: var(--err-text);
-    }
-    .switch-link {
-      margin-top: 1rem;
-      text-align: center;
-    }
+    :host { display: block; min-width: 0; }
   `]
 })
 export class RegisterComponent {

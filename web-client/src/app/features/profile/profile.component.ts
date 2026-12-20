@@ -40,7 +40,7 @@ type ProfileTab = 'posts' | 'about';
             size="xl"
           />
 
-          <div class="row spread" style="align-items: flex-start">
+          <div class="row spread identity-header" style="align-items: flex-start; flex-wrap: wrap">
             <div class="grow">
               <h1>{{ user.displayName || user.username }}</h1>
               <div class="small">@{{ user.username }}</div>
@@ -144,17 +144,23 @@ type ProfileTab = 'posts' | 'about';
 
       <div class="tabs" role="tablist" aria-label="Profile sections">
         <button
+          id="profile-tab-posts"
           type="button"
+          role="tab"
           class="chip"
           [class.active]="activeTab() === 'posts'"
+          [attr.aria-selected]="activeTab() === 'posts'"
           (click)="activeTab.set('posts')"
         >
           Posts
         </button>
         <button
+          id="profile-tab-about"
           type="button"
+          role="tab"
           class="chip"
           [class.active]="activeTab() === 'about'"
+          [attr.aria-selected]="activeTab() === 'about'"
           (click)="activeTab.set('about')"
         >
           About

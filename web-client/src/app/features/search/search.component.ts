@@ -21,7 +21,7 @@ type SearchTab = 'users' | 'posts';
     </div>
 
     <section class="card">
-      <form class="row" (ngSubmit)="submitSearch()">
+      <form class="row search-form-row" (ngSubmit)="submitSearch()">
         <input
           class="query grow"
           type="search"
@@ -141,7 +141,7 @@ type SearchTab = 'users' | 'posts';
       }
 
       @if (activeTotalPages() > 1) {
-        <div class="row spread pagination-bar card">
+        <div class="row spread pagination-bar card" style="flex-wrap: wrap">
           <span class="small">
             Page {{ page() }} of {{ activeTotalPages() }} ({{ activeCount() }} {{ activeTab() === 'users' ? 'users' : 'posts' }})
           </span>
@@ -159,6 +159,8 @@ type SearchTab = 'users' | 'posts';
   `,
   styles: [`
     :host { display: block; min-width: 0; }
+    .search-form-row { flex-wrap: wrap; }
+    .search-form-row .query { flex: 1 1 180px; }
   `]
 })
 export class SearchComponent implements OnInit {
