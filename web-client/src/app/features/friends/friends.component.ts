@@ -103,7 +103,11 @@ import { SkeletonComponent } from '../../shared/components/skeleton/skeleton.com
                   <div class="small friend-handle">@{{ friend.username }}</div>
                 </div>
                 <div class="friend-card-actions">
-                  <a class="secondary btn-link" [routerLink]="['/users', friend.userId]">View profile</a>
+                  <a
+                    class="secondary btn-link"
+                    [routerLink]="['/users', friend.userId]"
+                    [attr.aria-label]="'View ' + (friend.displayName || friend.username) + ' profile'"
+                  >View profile</a>
                   <button
                     type="button"
                     class="ghost unfriend-btn"

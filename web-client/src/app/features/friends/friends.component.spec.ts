@@ -286,4 +286,12 @@ describe('FriendsComponent', () => {
       'Your session expired. Sign in again to view friends.'
     );
   });
+
+  it('provides distinct accessible labels on friend card profile links', () => {
+    const { fixture } = setup();
+    const compiled = fixture.nativeElement as HTMLElement;
+
+    const viewProfileLink = compiled.querySelector('a.btn-link') as HTMLAnchorElement | null;
+    expect(viewProfileLink?.getAttribute('aria-label')).toBe('View Evan Chen profile');
+  });
 });
