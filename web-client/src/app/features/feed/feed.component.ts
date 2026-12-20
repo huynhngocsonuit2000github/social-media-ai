@@ -37,7 +37,7 @@ import { SkeletonComponent } from '../../shared/components/skeleton/skeleton.com
             class="grow"
             name="newContent"
             [(ngModel)]="newContent"
-            rows="2"
+            [attr.rows]="composerExpanded() || newContent.length > 0 ? 4 : 2"
             maxlength="2000"
             aria-label="Write a post"
             placeholder="Share something with your friends"
@@ -109,6 +109,7 @@ import { SkeletonComponent } from '../../shared/components/skeleton/skeleton.com
                 type="button"
                 class="icon-btn"
                 (click)="toggleOwnerMenu(post.id)"
+                [attr.aria-expanded]="ownerMenuPostId() === post.id"
                 aria-label="Post options"
                 title="Post options"
               >
