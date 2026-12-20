@@ -174,4 +174,53 @@ describe('LoginComponent', () => {
     expect(submitButton.disabled).toBe(false);
     expect(submitButton.textContent?.trim()).toBe('Sign In');
   });
+
+  it('shows connection error on status 0 and extracts ValidationProblemDetails errors', () => {
+    const fixture = TestBed.createComponent(LoginComponent);
+    const component = fixture.componentInstance;
+    fixture.detectChanges();
+
+    component.identifier = 'alice';
+    component.password = 'Password123!';
+    component.submit();
+
+    const networkReq = httpMock.expectOne('/api/auth/login');
+    networkReq.error(new ProgressEvent('error'), { status: 0, statusText: 'Unknown Error' });
+    fixture.detectChanges();
+    expect(component.errorMessage()).toBe('Unable to reach the server. Please check your connection and try again.');
+
+    component.submit();
+    const validationReq = httpMock.expectOne('/api/auth/login');
+    validationReq.flush(
+      { title: 'One or more validation errors occurred.', errors: { identifier: ['Identifier cannot be blank.'] } },
+      { status: 400, statusText: 'Bad Request' }
+    );
+    fixture.detectChanges();
+    expect(component.errorMessage()).toBe('Identifier cannot be blank.');
+  });
+
+  it('focuses the first invalid field and includes mobile keyboard attributes', () => {
+    const fixture = TestBed.createComponent(LoginComponent);
+    const component = fixture.componentInstance;
+    fixture.detectChanges();
+
+    const identifierInput = fixture.nativeElement.querySelector('#login-identifier') as HTMLInputElement;
+    const passwordInput = fixture.nativeElement.querySelector('#login-password') as HTMLInputElement;
+    expect(identifierInput.getAttribute('autocapitalize')).toBe('none');
+    expect(identifierInput.getAttribute('spellcheck')).toBe('false');
+
+    const idFocusSpy = vi.spyOn(identifierInput, 'focus');
+    const pwFocusSpy = vi.spyOn(passwordInput, 'focus');
+
+    component.identifier = '';
+    component.password = '';
+    component.submit();
+    expect(idFocusSpy).toHaveBeenCalledTimes(1);
+    expect(pwFocusSpy).not.toHaveBeenCalled();
+
+    component.identifier = 'alice';
+    component.password = '';
+    component.submit();
+    expect(pwFocusSpy).toHaveBeenCalledTimes(1);
+  });
 });

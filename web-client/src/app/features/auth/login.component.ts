@@ -1,8 +1,9 @@
 import { CommonModule } from '@angular/common';
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, ElementRef, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AuthService } from '../../core/services/auth.service';
+import { extractAuthErrorMessage } from './auth-error.util';
 
 interface LoginFieldErrors {
   identifier?: string;
@@ -32,7 +33,7 @@ interface LoginFieldErrors {
         }
 
         @if (errorMessage()) {
-          <p class="error-banner" role="alert">{{ errorMessage() }}</p>
+          <p id="login-error-banner" class="error-banner" role="alert">{{ errorMessage() }}</p>
         }
 
         <form (ngSubmit)="submit()" novalidate>
@@ -45,6 +46,8 @@ interface LoginFieldErrors {
             (ngModelChange)="clearFieldError('identifier')"
             required
             autocomplete="username"
+            autocapitalize="none"
+            spellcheck="false"
             placeholder="you@example.com"
             [class.input-invalid]="!!fieldErrors().identifier"
             [attr.aria-invalid]="fieldErrors().identifier ? 'true' : null"
@@ -91,6 +94,7 @@ export class LoginComponent implements OnInit {
   private readonly authService = inject(AuthService);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute, { optional: true });
+  private readonly hostRef = inject(ElementRef<HTMLElement>);
 
   identifier = '';
   password = '';
@@ -129,6 +133,7 @@ export class LoginComponent implements OnInit {
     if (errors.identifier || errors.password) {
       this.fieldErrors.set(errors);
       this.errorMessage.set('Please enter both your username or email and password.');
+      this.focusField(errors.identifier ? '#login-identifier' : '#login-password');
       return;
     }
 
@@ -141,11 +146,13 @@ export class LoginComponent implements OnInit {
       },
       error: (err) => {
         this.submitting.set(false);
-        const body = err?.error as { message?: string; detail?: string; title?: string } | null | undefined;
-        this.errorMessage.set(
-          body?.message ?? body?.detail ?? body?.title ?? 'Invalid username/email or password.'
-        );
+        this.errorMessage.set(extractAuthErrorMessage(err, 'Invalid username/email or password.'));
       }
     });
+  }
+
+  private focusField(selector: string): void {
+    const element = this.hostRef.nativeElement.querySelector(selector) as HTMLElement | null;
+    element?.focus();
   }
 }

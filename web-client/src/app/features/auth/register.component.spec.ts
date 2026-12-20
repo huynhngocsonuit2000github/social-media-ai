@@ -153,4 +153,53 @@ describe('RegisterComponent', () => {
 
     expect(component.errorMessage()).toBe('Registration temporarily unavailable.');
   });
+
+  it('validates username max length and email max length', () => {
+    const fixture = TestBed.createComponent(RegisterComponent);
+    const component = fixture.componentInstance;
+    fixture.detectChanges();
+
+    component.username = 'a'.repeat(65);
+    component.email = 'alice@example.com';
+    component.password = 'Password123!';
+    component.submit();
+    expect(component.errorMessage()).toBe('Username must be 64 characters or fewer.');
+
+    component.username = 'alice';
+    component.email = `${'a'.repeat(250)}@example.com`;
+    component.submit();
+    expect(component.errorMessage()).toBe('Please enter a valid email address.');
+  });
+
+  it('maps server error code to field-level aria-invalid state and handles network failure', () => {
+    const fixture = TestBed.createComponent(RegisterComponent);
+    const component = fixture.componentInstance;
+    fixture.detectChanges();
+
+    const emailInput = fixture.nativeElement.querySelector('#register-email') as HTMLInputElement;
+    const emailFocusSpy = vi.spyOn(emailInput, 'focus');
+
+    component.username = 'alice';
+    component.email = 'alice@example.com';
+    component.password = 'Password123!';
+    component.submit();
+
+    const req = httpMock.expectOne('/api/auth/register');
+    req.flush(
+      { code: 'invalid_email', message: 'A valid email address is required.' },
+      { status: 400, statusText: 'Bad Request' }
+    );
+    fixture.detectChanges();
+
+    expect(component.errorMessage()).toBe('A valid email address is required.');
+    expect(emailInput.getAttribute('aria-invalid')).toBe('true');
+    expect(emailInput.getAttribute('aria-describedby')).toBe('register-email-error');
+    expect(emailFocusSpy).toHaveBeenCalledTimes(1);
+
+    component.submit();
+    const networkReq = httpMock.expectOne('/api/auth/register');
+    networkReq.error(new ProgressEvent('error'), { status: 0, statusText: 'Unknown Error' });
+    fixture.detectChanges();
+    expect(component.errorMessage()).toBe('Unable to reach the server. Please check your connection and try again.');
+  });
 });

@@ -42,4 +42,17 @@ describe('ThemeService', () => {
     expect(document.documentElement.getAttribute('data-theme')).toBe('dark');
     setSpy.mockRestore();
   });
+
+  it('should persist toggled theme across service re-instantiation', () => {
+    const first = TestBed.inject(ThemeService);
+    first.setTheme('dark');
+    expect(localStorage.getItem('social_media_theme')).toBe('dark');
+    expect(document.documentElement.dataset['theme']).toBe('dark');
+
+    TestBed.resetTestingModule();
+    document.documentElement.removeAttribute('data-theme');
+    const reloaded = TestBed.inject(ThemeService);
+    expect(reloaded.theme()).toBe('dark');
+    expect(document.documentElement.dataset['theme']).toBe('dark');
+  });
 });

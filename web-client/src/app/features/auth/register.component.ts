@@ -1,8 +1,9 @@
 import { CommonModule } from '@angular/common';
-import { Component, inject, signal } from '@angular/core';
+import { Component, ElementRef, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { AuthService } from '../../core/services/auth.service';
+import { extractAuthErrorCode, extractAuthErrorMessage } from './auth-error.util';
 
 interface RegisterFieldErrors {
   username?: string;
@@ -10,6 +11,13 @@ interface RegisterFieldErrors {
   avatarUrl?: string;
   password?: string;
 }
+
+const SERVER_CODE_TO_FIELD: Record<string, { field: keyof RegisterFieldErrors; selector: string }> = {
+  invalid_username: { field: 'username', selector: '#register-username' },
+  invalid_email: { field: 'email', selector: '#register-email' },
+  invalid_avatar_url: { field: 'avatarUrl', selector: '#register-avatar-url' },
+  invalid_password: { field: 'password', selector: '#register-password' }
+};
 
 @Component({
   selector: 'app-register',
@@ -28,7 +36,7 @@ interface RegisterFieldErrors {
         <p class="subtitle">Register a new persistent account.</p>
 
         @if (errorMessage()) {
-          <p class="error-banner" role="alert">{{ errorMessage() }}</p>
+          <p id="register-error-banner" class="error-banner" role="alert">{{ errorMessage() }}</p>
         }
 
         <form (ngSubmit)="submit()" novalidate>
@@ -42,6 +50,8 @@ interface RegisterFieldErrors {
             required
             minlength="3"
             autocomplete="username"
+            autocapitalize="none"
+            spellcheck="false"
             placeholder="your_username"
             [class.input-invalid]="!!fieldErrors().username"
             [attr.aria-invalid]="fieldErrors().username ? 'true' : null"
@@ -60,6 +70,9 @@ interface RegisterFieldErrors {
             (ngModelChange)="clearFieldError('email')"
             required
             autocomplete="email"
+            autocapitalize="none"
+            spellcheck="false"
+            inputmode="email"
             placeholder="you@example.com"
             [class.input-invalid]="!!fieldErrors().email"
             [attr.aria-invalid]="fieldErrors().email ? 'true' : null"
@@ -75,6 +88,7 @@ interface RegisterFieldErrors {
             type="text"
             name="displayName"
             [(ngModel)]="displayName"
+            maxlength="100"
             autocomplete="name"
             placeholder="Your name"
           />
@@ -86,6 +100,9 @@ interface RegisterFieldErrors {
             name="avatarUrl"
             [(ngModel)]="avatarUrl"
             (ngModelChange)="clearFieldError('avatarUrl')"
+            autocapitalize="none"
+            spellcheck="false"
+            inputmode="url"
             placeholder="https://example.com/avatar.png"
             [class.input-invalid]="!!fieldErrors().avatarUrl"
             [attr.aria-invalid]="fieldErrors().avatarUrl ? 'true' : null"
@@ -132,6 +149,7 @@ interface RegisterFieldErrors {
 export class RegisterComponent {
   private readonly authService = inject(AuthService);
   private readonly router = inject(Router);
+  private readonly hostRef = inject(ElementRef<HTMLElement>);
 
   username = '';
   email = '';
@@ -165,7 +183,7 @@ export class RegisterComponent {
       errors.username = 'Username must be 64 characters or fewer.';
     }
 
-    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    if (!email || email.length > 256 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       errors.email = 'Please enter a valid email address.';
     }
 
@@ -183,6 +201,14 @@ export class RegisterComponent {
     if (firstError) {
       this.fieldErrors.set(errors);
       this.errorMessage.set(firstError);
+      const firstSelector = errors.username
+        ? '#register-username'
+        : errors.email
+          ? '#register-email'
+          : errors.avatarUrl
+            ? '#register-avatar-url'
+            : '#register-password';
+      this.focusField(firstSelector);
       return;
     }
 
@@ -203,12 +229,21 @@ export class RegisterComponent {
         },
         error: (err) => {
           this.submitting.set(false);
-          const body = err?.error as { message?: string; detail?: string; title?: string } | null | undefined;
-          this.errorMessage.set(
-            body?.message ?? body?.detail ?? body?.title ?? 'Registration failed.'
-          );
+          const message = extractAuthErrorMessage(err, 'Registration failed.');
+          this.errorMessage.set(message);
+          const code = extractAuthErrorCode(err);
+          const mapped = code ? SERVER_CODE_TO_FIELD[code] : undefined;
+          if (mapped) {
+            this.fieldErrors.set({ [mapped.field]: message });
+            this.focusField(mapped.selector);
+          }
         }
       });
+  }
+
+  private focusField(selector: string): void {
+    const element = this.hostRef.nativeElement.querySelector(selector) as HTMLElement | null;
+    element?.focus();
   }
 
   private isHttpUrl(value: string): boolean {
