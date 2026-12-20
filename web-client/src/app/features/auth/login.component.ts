@@ -86,9 +86,16 @@ export class LoginComponent implements OnInit {
   submit(): void {
     this.errorMessage.set(null);
     this.sessionExpiredNotice.set(false);
+
+    const identifier = this.identifier.trim();
+    if (!identifier || !this.password) {
+      this.errorMessage.set('Please enter both your username or email and password.');
+      return;
+    }
+
     this.submitting.set(true);
 
-    this.authService.login({ identifier: this.identifier, password: this.password }).subscribe({
+    this.authService.login({ identifier, password: this.password }).subscribe({
       next: () => {
         this.submitting.set(false);
         void this.router.navigate(['/profile']);

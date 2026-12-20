@@ -103,15 +103,31 @@ export class RegisterComponent {
 
   submit(): void {
     this.errorMessage.set(null);
+
+    const username = this.username.trim();
+    const email = this.email.trim();
+    if (username.length < 3) {
+      this.errorMessage.set('Username must be at least 3 characters.');
+      return;
+    }
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      this.errorMessage.set('Please enter a valid email address.');
+      return;
+    }
+    if (this.password.length < 6) {
+      this.errorMessage.set('Password must be at least 6 characters.');
+      return;
+    }
+
     this.submitting.set(true);
 
     this.authService
       .register({
-        username: this.username,
-        email: this.email,
+        username,
+        email,
         password: this.password,
-        displayName: this.displayName || undefined,
-        avatarUrl: this.avatarUrl || undefined
+        displayName: this.displayName.trim() || undefined,
+        avatarUrl: this.avatarUrl.trim() || undefined
       })
       .subscribe({
         next: () => {
