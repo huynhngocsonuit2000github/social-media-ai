@@ -563,4 +563,158 @@ describe('ProfileComponent', () => {
     expect(fixture.componentInstance.friendshipStatus()).toBe('Accepted');
     expect((fixture.nativeElement as HTMLElement).querySelector('h1')?.textContent).toContain('Carol');
   });
+
+  it('closes editor when edit query param is removed and blocks edit mode for guests', () => {
+    const queryParamMap$ = new BehaviorSubject(convertToParamMap({ edit: '1' }));
+    const authServiceSpy = {
+      loadMe: vi.fn(() => of(ownerUser)),
+      getUserProfile: vi.fn(() => of(otherUser)),
+      updateProfile: vi.fn(() => of(ownerUser)),
+      logout: vi.fn(),
+      isAuthenticated: vi.fn(() => true),
+      currentUser: (() => ownerUser) as unknown as AuthService['currentUser']
+    };
+
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      imports: [ProfileComponent],
+      providers: [
+        provideRouter([]),
+        { provide: AuthService, useValue: authServiceSpy },
+        { provide: FriendService, useValue: { getStatus: vi.fn(() => of({ status: 'None' })) } },
+        { provide: PostService, useValue: { getFeed: vi.fn(() => of({ posts: [], totalCount: 0 })) } },
+        {
+          provide: ActivatedRoute,
+          useValue: {
+            paramMap: of(convertToParamMap({})),
+            queryParamMap: queryParamMap$.asObservable()
+          }
+        }
+      ]
+    });
+
+    const fixture = TestBed.createComponent(ProfileComponent);
+    fixture.detectChanges();
+    expect(fixture.componentInstance.editing()).toBe(true);
+
+    queryParamMap$.next(convertToParamMap({}));
+    fixture.detectChanges();
+    expect(fixture.componentInstance.editing()).toBe(false);
+
+    const guestSetup = setupTestBed({ routeId: null, queryParams: { edit: '1' }, authenticated: false });
+    expect(guestSetup.fixture.componentInstance.editing()).toBe(false);
+    expect((guestSetup.fixture.nativeElement as HTMLElement).querySelector('form.edit-form')).toBeNull();
+  });
+
+  it('focuses invalid edit fields, navigates to feed post fragment on Comment, and supports Home/End tab keys', () => {
+    const { fixture } = setupTestBed({ queryParams: { edit: '1' } });
+    const compiled = fixture.nativeElement as HTMLElement;
+    const router = TestBed.inject(Router);
+    const navigateSpy = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+
+    fixture.componentInstance.displayName = '   ';
+    fixture.componentInstance.saveProfile();
+    fixture.detectChanges();
+    expect(document.activeElement?.id).toBe('profile-display-name');
+
+    fixture.componentInstance.displayName = 'Alice';
+    fixture.componentInstance.avatarUrl = 'javascript:alert(1)';
+    fixture.componentInstance.saveProfile();
+    fixture.detectChanges();
+    expect(document.activeElement?.id).toBe('profile-avatar-url');
+
+    fixture.componentInstance.avatarUrl = '';
+    fixture.componentInstance.coverUrl = 'ftp://example.com/cover.png';
+    fixture.componentInstance.saveProfile();
+    fixture.detectChanges();
+    expect(document.activeElement?.id).toBe('profile-cover-url');
+
+    const commentBtn = Array.from(compiled.querySelectorAll('.timeline-post .actions button')).find((b) =>
+      b.textContent?.includes('Comment')
+    ) as HTMLButtonElement;
+    commentBtn.click();
+    expect(navigateSpy).toHaveBeenCalledWith(['/feed'], { fragment: 'post-post-1' });
+
+    const postsTab = compiled.querySelector('#profile-tab-posts') as HTMLButtonElement;
+    const aboutTab = compiled.querySelector('#profile-tab-about') as HTMLButtonElement;
+    postsTab.dispatchEvent(new KeyboardEvent('keydown', { key: 'End' }));
+    fixture.detectChanges();
+    expect(aboutTab.getAttribute('aria-selected')).toBe('true');
+
+    aboutTab.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home' }));
+    fixture.detectChanges();
+    expect(postsTab.getAttribute('aria-selected')).toBe('true');
+  });
+
+  it('prevents duplicate or unauthorized friendship mutations and ignores stale like responses', () => {
+    const ownSetup = setupTestBed();
+    ownSetup.fixture.componentInstance.sendFriendRequest(ownerUser.id);
+    ownSetup.fixture.componentInstance.acceptFriendRequest(ownerUser.id);
+    ownSetup.fixture.componentInstance.rejectFriendRequest(ownerUser.id);
+    ownSetup.fixture.componentInstance.cancelFriendRequest(ownerUser.id);
+    ownSetup.fixture.componentInstance.unfriendUser(ownerUser.id);
+    expect(ownSetup.friendServiceSpy.sendRequest).not.toHaveBeenCalled();
+    expect(ownSetup.friendServiceSpy.acceptRequest).not.toHaveBeenCalled();
+    expect(ownSetup.friendServiceSpy.rejectRequest).not.toHaveBeenCalled();
+    expect(ownSetup.friendServiceSpy.cancelRequest).not.toHaveBeenCalled();
+    expect(ownSetup.friendServiceSpy.unfriend).not.toHaveBeenCalled();
+
+    const otherSetup = setupTestBed({ routeId: otherUser.id });
+    otherSetup.fixture.componentInstance.friendBusy.set(true);
+    otherSetup.fixture.componentInstance.sendFriendRequest(otherUser.id);
+    expect(otherSetup.friendServiceSpy.sendRequest).not.toHaveBeenCalled();
+
+    const paramMap$ = new BehaviorSubject(convertToParamMap({ id: otherUser.id }));
+    const like$ = new Subject<{ postId: string; likeCount: number; isLikedByCurrentUser: boolean }>();
+    const bobPost = {
+      id: 'post-bob',
+      authorId: otherUser.id,
+      authorUsername: 'bob',
+      authorDisplayName: 'Bob',
+      content: 'Bob post',
+      createdAtUtc: '2026-01-02T00:00:00Z',
+      updatedAtUtc: '2026-01-02T00:00:00Z',
+      isEdited: false,
+      commentCount: 0,
+      likeCount: 0,
+      isLikedByCurrentUser: false,
+      audience: 'Public' as const
+    };
+    const authServiceSpy = {
+      loadMe: vi.fn(() => of(ownerUser)),
+      getUserProfile: vi.fn((id: string) => of(id === otherUser.id ? otherUser : ownerUser)),
+      updateProfile: vi.fn(() => of(ownerUser)),
+      logout: vi.fn(),
+      isAuthenticated: vi.fn(() => true),
+      currentUser: (() => ownerUser) as unknown as AuthService['currentUser']
+    };
+    const postServiceSpy = {
+      getFeed: vi.fn((_l: number, _o: number, authorId?: string) =>
+        of({ posts: authorId === otherUser.id ? [bobPost] : [], totalCount: authorId === otherUser.id ? 1 : 0 })
+      ),
+      likePost: vi.fn(() => like$.asObservable())
+    };
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      imports: [ProfileComponent],
+      providers: [
+        provideRouter([]),
+        { provide: AuthService, useValue: authServiceSpy },
+        { provide: FriendService, useValue: { getStatus: vi.fn(() => of({ status: 'None' })) } },
+        { provide: PostService, useValue: postServiceSpy },
+        { provide: ActivatedRoute, useValue: { paramMap: paramMap$.asObservable() } }
+      ]
+    });
+    const fixture = TestBed.createComponent(ProfileComponent);
+    fixture.detectChanges();
+
+    fixture.componentInstance.toggleTimelineLike(bobPost);
+    paramMap$.next(convertToParamMap({}));
+    fixture.detectChanges();
+
+    like$.error(new Error('stale error'));
+    fixture.detectChanges();
+
+    expect(fixture.componentInstance.errorMessage()).toBeNull();
+  });
 });

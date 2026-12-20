@@ -383,6 +383,7 @@ type ProfileTab = 'posts' | 'about';
       padding: 0 23px 16px;
       display: flex;
       align-items: flex-end;
+      flex-wrap: wrap;
       gap: 16px;
       min-width: 0;
     }
@@ -851,7 +852,7 @@ export class ProfileComponent implements OnInit {
           }
           this.editing.set(true);
         }
-      } else if (this.isOtherUserRoute) {
+      } else if (this.isOtherUserRoute || !this.editQueryRequested || !this.authService.isAuthenticated()) {
         this.editing.set(false);
       }
     });
@@ -865,6 +866,7 @@ export class ProfileComponent implements OnInit {
       this.timelineError.set(null);
       this.loadMoreError.set(null);
       this.activeTab.set('posts');
+      this.likingPostId.set(null);
       this.friendshipStatus.set('None');
       this.friendBusy.set(false);
       this.profileRequestSeq++;
@@ -892,7 +894,7 @@ export class ProfileComponent implements OnInit {
         this.loadOtherUserProfile(routeUserId);
       } else {
         this.isOtherUserRoute = false;
-        this.editing.set(this.editQueryRequested);
+        this.editing.set(this.editQueryRequested && this.authService.isAuthenticated());
         this.loadOwnProfile();
       }
     });
@@ -1023,10 +1025,14 @@ export class ProfileComponent implements OnInit {
     if (!request$) {
       return;
     }
+    const reqId = this.timelineRequestSeq;
     this.likingPostId.set(post.id);
     this.errorMessage.set(null);
     request$.subscribe({
       next: (res) => {
+        if (reqId !== this.timelineRequestSeq) {
+          return;
+        }
         this.timelinePosts.update((posts) =>
           posts.map((p) =>
             p.id === post.id
@@ -1037,6 +1043,9 @@ export class ProfileComponent implements OnInit {
         this.likingPostId.set(null);
       },
       error: () => {
+        if (reqId !== this.timelineRequestSeq) {
+          return;
+        }
         this.likingPostId.set(null);
         this.errorMessage.set('Failed to update like.');
       }
@@ -1158,16 +1167,19 @@ export class ProfileComponent implements OnInit {
     if (!trimmedDisplayName) {
       this.invalidField.set('displayName');
       this.errorMessage.set('Display name is required.');
+      this.focusField('profile-display-name');
       return;
     }
     if (!this.isValidOptionalHttpUrl(this.avatarUrl)) {
       this.invalidField.set('avatarUrl');
       this.errorMessage.set('Avatar URL must be a valid http:// or https:// URL.');
+      this.focusField('profile-avatar-url');
       return;
     }
     if (!this.isValidOptionalHttpUrl(this.coverUrl)) {
       this.invalidField.set('coverUrl');
       this.errorMessage.set('Cover image URL must be a valid http:// or https:// URL.');
+      this.focusField('profile-cover-url');
       return;
     }
 
@@ -1195,7 +1207,25 @@ export class ProfileComponent implements OnInit {
       });
   }
 
+  private focusField(elementId: string): void {
+    if (typeof document !== 'undefined') {
+      document.getElementById(elementId)?.focus();
+    }
+  }
+
+  private canMutateFriendship(targetUserId: string): boolean {
+    return (
+      !this.friendBusy() &&
+      this.authService.isAuthenticated() &&
+      !this.isOwnProfile() &&
+      this.profileUser()?.id === targetUserId
+    );
+  }
+
   sendFriendRequest(targetUserId: string): void {
+    if (!this.canMutateFriendship(targetUserId)) {
+      return;
+    }
     this.friendBusy.set(true);
     this.errorMessage.set(null);
     this.friendService.sendRequest(targetUserId).subscribe({
@@ -1215,6 +1245,9 @@ export class ProfileComponent implements OnInit {
   }
 
   acceptFriendRequest(targetUserId: string): void {
+    if (!this.canMutateFriendship(targetUserId)) {
+      return;
+    }
     this.friendBusy.set(true);
     this.errorMessage.set(null);
     this.friendService.acceptRequest(targetUserId).subscribe({
@@ -1234,6 +1267,9 @@ export class ProfileComponent implements OnInit {
   }
 
   rejectFriendRequest(targetUserId: string): void {
+    if (!this.canMutateFriendship(targetUserId)) {
+      return;
+    }
     this.friendBusy.set(true);
     this.errorMessage.set(null);
     this.friendService.rejectRequest(targetUserId).subscribe({
@@ -1253,6 +1289,9 @@ export class ProfileComponent implements OnInit {
   }
 
   cancelFriendRequest(targetUserId: string): void {
+    if (!this.canMutateFriendship(targetUserId)) {
+      return;
+    }
     this.friendBusy.set(true);
     this.errorMessage.set(null);
     this.friendService.cancelRequest(targetUserId).subscribe({
@@ -1272,6 +1311,9 @@ export class ProfileComponent implements OnInit {
   }
 
   unfriendUser(targetUserId: string): void {
+    if (!this.canMutateFriendship(targetUserId)) {
+      return;
+    }
     this.friendBusy.set(true);
     this.errorMessage.set(null);
     this.friendService.unfriend(targetUserId).subscribe({
