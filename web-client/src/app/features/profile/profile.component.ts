@@ -1,5 +1,6 @@
 import { CommonModule } from '@angular/common';
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { UserProfile } from '../../core/models/auth.models';
@@ -36,7 +37,7 @@ type ProfileTab = 'posts' | 'about';
 
         <div class="identity profile-details">
           <app-avatar
-            [src]="user.avatarUrl"
+            [src]="getSafeAvatarUrl(user.avatarUrl)"
             [name]="user.displayName || user.username"
             size="xl"
           />
@@ -142,55 +143,65 @@ type ProfileTab = 'posts' | 'about';
         <div class="notice status-banner" role="status">{{ statusMessage() }}</div>
       }
       @if (errorMessage()) {
-        <div class="error-banner" role="alert">
+        <div id="profile-edit-error" class="error-banner" role="alert">
           <span>{{ errorMessage() }}</span>
         </div>
       }
 
       @if (isOwnProfile() && editing()) {
-        <section class="card profile-edit-card" aria-label="Edit profile">
+        <section id="profile-edit-section" class="card profile-edit-card" aria-label="Edit profile">
           <h2 class="title">Edit profile details</h2>
           <form class="edit-form" (ngSubmit)="saveProfile()" novalidate>
-            <label class="field">
+            <label class="field" for="profile-display-name">
               <span class="field-label">Display name</span>
               <input
+                id="profile-display-name"
                 class="query"
                 type="text"
                 name="displayName"
                 [(ngModel)]="displayName"
                 maxlength="100"
                 required
+                [attr.aria-invalid]="invalidField() === 'displayName' ? 'true' : null"
+                [attr.aria-describedby]="invalidField() === 'displayName' && errorMessage() ? 'profile-edit-error' : null"
                 placeholder="Your display name"
               />
             </label>
-            <label class="field">
+            <label class="field" for="profile-avatar-url">
               <span class="field-label">Avatar URL</span>
               <input
+                id="profile-avatar-url"
                 class="query"
                 type="url"
                 name="avatarUrl"
                 [(ngModel)]="avatarUrl"
                 maxlength="500"
+                [attr.aria-invalid]="invalidField() === 'avatarUrl' ? 'true' : null"
+                [attr.aria-describedby]="invalidField() === 'avatarUrl' && errorMessage() ? 'profile-edit-error' : null"
                 placeholder="https://example.com/avatar.png"
               />
             </label>
-            <label class="field">
+            <label class="field" for="profile-cover-url">
               <span class="field-label">Cover image URL</span>
               <input
+                id="profile-cover-url"
                 class="query"
                 type="url"
                 name="coverUrl"
                 [(ngModel)]="coverUrl"
                 maxlength="500"
+                [attr.aria-invalid]="invalidField() === 'coverUrl' ? 'true' : null"
+                [attr.aria-describedby]="invalidField() === 'coverUrl' && errorMessage() ? 'profile-edit-error' : null"
                 placeholder="https://example.com/cover.png"
               />
             </label>
-            <label class="field">
+            <label class="field" for="profile-bio">
               <div class="field-label-row">
                 <span class="field-label">Bio</span>
                 <span class="field-hint">{{ bio.length }} / 500</span>
               </div>
               <textarea
+                id="profile-bio"
                 class="query"
                 name="bio"
                 [(ngModel)]="bio"
@@ -255,7 +266,11 @@ type ProfileTab = 'posts' | 'about';
               @for (post of timelinePosts(); track post.id) {
                 <article class="card post timeline-post">
                   <div class="row">
-                    <app-avatar [name]="post.authorDisplayName || post.authorUsername" size="md" />
+                    <app-avatar
+                      [src]="post.authorId === user.id ? getSafeAvatarUrl(user.avatarUrl) : null"
+                      [name]="post.authorDisplayName || post.authorUsername"
+                      size="md"
+                    />
                     <div class="grow">
                       <div class="name">{{ post.authorDisplayName || post.authorUsername }}</div>
                       <div class="small">
@@ -296,7 +311,12 @@ type ProfileTab = 'posts' | 'about';
 
               @if (timelineHasMore()) {
                 <div class="pagination-row">
-                  @if (loadingMoreTimeline()) {
+                  @if (loadMoreError()) {
+                    <div class="error-banner load-more-error" role="alert">
+                      <span>{{ loadMoreError() }}</span>
+                      <button type="button" class="secondary" (click)="loadMoreTimeline()">Retry</button>
+                    </div>
+                  } @else if (loadingMoreTimeline()) {
                     <app-skeleton variant="post" [count]="1" />
                   } @else {
                     <button type="button" class="secondary" (click)="loadMoreTimeline()">
@@ -360,7 +380,7 @@ type ProfileTab = 'posts' | 'about';
     }
 
     .profile-details {
-      padding: 0 23px 18px;
+      padding: 0 23px 16px;
       display: flex;
       align-items: flex-end;
       gap: 16px;
@@ -501,6 +521,11 @@ type ProfileTab = 'posts' | 'about';
       flex-wrap: wrap;
     }
 
+    .edit-form input[aria-invalid='true'],
+    .edit-form textarea[aria-invalid='true'] {
+      border-color: var(--err-border);
+    }
+
     .profile-grid {
       display: grid;
       grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
@@ -558,17 +583,36 @@ type ProfileTab = 'posts' | 'about';
     }
 
     .timeline-post .post-content {
-      margin: 12px 0;
+      margin: 14px 0;
       font-size: 14.5px;
       line-height: 1.55;
       overflow-wrap: anywhere;
       white-space: pre-wrap;
     }
 
+    .timeline-post .stats {
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .timeline-post .actions button {
+      white-space: nowrap;
+      font-size: 13.5px;
+    }
+
     .pagination-row {
       display: flex;
       justify-content: center;
       padding: 4px 0 12px;
+    }
+
+    .pagination-row app-skeleton {
+      width: 100%;
+    }
+
+    .load-more-error {
+      width: 100%;
+      margin-bottom: 0;
     }
 
     .profile-about-card {
@@ -675,6 +719,7 @@ type ProfileTab = 'posts' | 'about';
 })
 export class ProfileComponent implements OnInit {
   readonly authService = inject(AuthService);
+  private readonly destroyRef = inject(DestroyRef);
   private readonly friendService = inject(FriendService);
   private readonly postService = inject(PostService);
   private readonly route = inject(ActivatedRoute);
@@ -683,11 +728,46 @@ export class ProfileComponent implements OnInit {
 
   private editQueryRequested = false;
   private isOtherUserRoute = false;
+  private profileRequestSeq = 0;
+  private timelineRequestSeq = 0;
+  private friendStatusRequestSeq = 0;
 
-  displayName = '';
-  avatarUrl = '';
-  coverUrl = '';
-  bio = '';
+  private readonly displayNameSignal = signal('');
+  private readonly avatarUrlSignal = signal('');
+  private readonly coverUrlSignal = signal('');
+  private readonly bioSignal = signal('');
+
+  get displayName(): string {
+    return this.displayNameSignal();
+  }
+
+  set displayName(value: string) {
+    this.displayNameSignal.set(value);
+  }
+
+  get avatarUrl(): string {
+    return this.avatarUrlSignal();
+  }
+
+  set avatarUrl(value: string) {
+    this.avatarUrlSignal.set(value);
+  }
+
+  get coverUrl(): string {
+    return this.coverUrlSignal();
+  }
+
+  set coverUrl(value: string) {
+    this.coverUrlSignal.set(value);
+  }
+
+  get bio(): string {
+    return this.bioSignal();
+  }
+
+  set bio(value: string) {
+    this.bioSignal.set(value);
+  }
 
   readonly activeTab = signal<ProfileTab>('posts');
   readonly editing = signal(false);
@@ -700,9 +780,11 @@ export class ProfileComponent implements OnInit {
   readonly loadingTimeline = signal(true);
   readonly loadingMoreTimeline = signal(false);
   readonly timelineError = signal<string | null>(null);
+  readonly loadMoreError = signal<string | null>(null);
   readonly profileError = signal<string | null>(null);
   readonly statusMessage = signal<string | null>(null);
   readonly errorMessage = signal<string | null>(null);
+  readonly invalidField = signal<'displayName' | 'avatarUrl' | 'coverUrl' | null>(null);
   readonly saving = signal(false);
   readonly likingPostId = signal<string | null>(null);
   readonly friendshipStatus = signal<FriendshipStatus>('None');
@@ -714,23 +796,29 @@ export class ProfileComponent implements OnInit {
     return !!profile && !!current && profile.id === current.id;
   });
 
-  getSafeCoverBackground(coverUrl: string | null | undefined): string | null {
-    const trimmed = coverUrl?.trim();
+  getSafeAvatarUrl(avatarUrl: string | null | undefined): string | null {
+    const trimmed = avatarUrl?.trim();
     if (!trimmed) {
       return null;
     }
-
     try {
       const parsed = new URL(trimmed);
       if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
         return null;
       }
-
-      const escaped = parsed.href.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
-      return `url("${escaped}")`;
+      return parsed.href;
     } catch {
       return null;
     }
+  }
+
+  getSafeCoverBackground(coverUrl: string | null | undefined): string | null {
+    const safeUrl = this.getSafeAvatarUrl(coverUrl);
+    if (!safeUrl) {
+      return null;
+    }
+    const escaped = safeUrl.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+    return `url("${escaped}")`;
   }
 
   private isValidOptionalHttpUrl(value: string): boolean {
@@ -738,12 +826,7 @@ export class ProfileComponent implements OnInit {
     if (!trimmed) {
       return true;
     }
-    try {
-      const parsed = new URL(trimmed);
-      return parsed.protocol === 'http:' || parsed.protocol === 'https:';
-    } catch {
-      return false;
-    }
+    return this.getSafeAvatarUrl(trimmed) !== null;
   }
 
   formatAudience(audience: PostAudience | undefined): string {
@@ -758,31 +841,52 @@ export class ProfileComponent implements OnInit {
   }
 
   ngOnInit(): void {
-    this.route.queryParamMap?.subscribe((qp) => {
+    this.route.queryParamMap?.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((qp) => {
       this.editQueryRequested = qp.get('edit') === '1';
       if (this.editQueryRequested && !this.isOtherUserRoute && this.isOwnProfile()) {
-        this.editing.set(true);
+        if (!this.editing()) {
+          const current = this.profileUser();
+          if (current) {
+            this.syncFormFromProfile(current);
+          }
+          this.editing.set(true);
+        }
       } else if (this.isOtherUserRoute) {
         this.editing.set(false);
       }
     });
 
-    this.route.paramMap.subscribe((params) => {
+    this.route.paramMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((params) => {
       const routeUserId = params.get('id');
       this.statusMessage.set(null);
       this.errorMessage.set(null);
+      this.invalidField.set(null);
       this.profileError.set(null);
       this.timelineError.set(null);
+      this.loadMoreError.set(null);
       this.activeTab.set('posts');
       this.friendshipStatus.set('None');
+      this.friendBusy.set(false);
+      this.profileRequestSeq++;
+      this.timelineRequestSeq++;
+      this.friendStatusRequestSeq++;
 
       if (routeUserId && routeUserId !== this.authService.currentUser()?.id) {
         this.isOtherUserRoute = true;
         this.editing.set(false);
         if (this.authService.isAuthenticated()) {
+          const statusReqId = this.friendStatusRequestSeq;
           this.friendService.getStatus(routeUserId).subscribe({
-            next: (res) => this.friendshipStatus.set(res.status),
-            error: () => this.friendshipStatus.set('None')
+            next: (res) => {
+              if (statusReqId === this.friendStatusRequestSeq) {
+                this.friendshipStatus.set(res.status);
+              }
+            },
+            error: () => {
+              if (statusReqId === this.friendStatusRequestSeq) {
+                this.friendshipStatus.set('None');
+              }
+            }
           });
         }
         this.loadOtherUserProfile(routeUserId);
@@ -800,6 +904,7 @@ export class ProfileComponent implements OnInit {
     }
     this.statusMessage.set(null);
     this.errorMessage.set(null);
+    this.invalidField.set(null);
     const next = !this.editing();
     this.editing.set(next);
     if (next) {
@@ -813,6 +918,7 @@ export class ProfileComponent implements OnInit {
   cancelEdit(): void {
     this.editing.set(false);
     this.errorMessage.set(null);
+    this.invalidField.set(null);
     const current = this.profileUser();
     if (current) {
       this.syncFormFromProfile(current);
@@ -840,9 +946,11 @@ export class ProfileComponent implements OnInit {
   }
 
   private loadOwnProfile(): void {
+    const reqId = this.profileRequestSeq;
     const current = this.authService.currentUser();
     if (current) {
-      this.applyProfile(current);
+      const needsInitialSync = this.profileUser()?.id !== current.id;
+      this.applyProfile(current, !this.editing() || needsInitialSync);
       this.loadingProfile.set(false);
       this.loadTimeline(current.id);
     } else {
@@ -851,32 +959,53 @@ export class ProfileComponent implements OnInit {
 
     this.authService.loadMe().subscribe({
       next: (user) => {
-        this.applyProfile(user);
+        if (reqId !== this.profileRequestSeq) {
+          return;
+        }
+        const changedUser = !current || user.id !== current.id || this.profileUser()?.id !== user.id;
+        this.applyProfile(user, !this.editing() || changedUser);
         this.loadingProfile.set(false);
-        if (!current || user.id !== current.id) {
+        if (changedUser) {
           this.loadTimeline(user.id);
         }
       },
-      error: () => {
+      error: (err) => {
+        if (reqId !== this.profileRequestSeq) {
+          return;
+        }
         this.loadingProfile.set(false);
-        this.authService.logout();
-        void this.router.navigate(['/login']);
+        const isUnauthorized = err?.status === 401 || err?.status === 403;
+        if (isUnauthorized || !current) {
+          this.authService.logout();
+          void this.router.navigate(['/login']);
+        } else {
+          this.errorMessage.set('Unable to refresh profile details right now.');
+        }
       }
     });
   }
 
   private loadOtherUserProfile(userId: string): void {
+    const reqId = this.profileRequestSeq;
     this.loadingProfile.set(true);
     this.authService.getUserProfile(userId).subscribe({
       next: (user) => {
+        if (reqId !== this.profileRequestSeq) {
+          return;
+        }
         this.applyProfile(user);
         this.loadingProfile.set(false);
         this.loadTimeline(user.id);
       },
       error: () => {
+        if (reqId !== this.profileRequestSeq) {
+          return;
+        }
         this.profileUser.set(null);
         this.timelinePosts.set([]);
         this.timelineTotalCount.set(0);
+        this.timelineNextCursor.set(null);
+        this.timelineHasMore.set(false);
         this.loadingTimeline.set(false);
         this.loadingProfile.set(false);
         this.profileError.set('User profile could not be found.');
@@ -931,10 +1060,14 @@ export class ProfileComponent implements OnInit {
     if (!user || !cursor || !this.timelineHasMore() || this.loadingTimeline() || this.loadingMoreTimeline()) {
       return;
     }
+    const reqId = this.timelineRequestSeq;
     this.loadingMoreTimeline.set(true);
-    this.timelineError.set(null);
+    this.loadMoreError.set(null);
     this.postService.getFeed(this.timelinePageSize, 0, user.id, cursor).subscribe({
       next: (feed) => {
+        if (reqId !== this.timelineRequestSeq) {
+          return;
+        }
         this.timelinePosts.update((current) => this.deduplicatePosts([...current, ...feed.posts]));
         if (typeof feed.totalCount === 'number') {
           this.timelineTotalCount.set(feed.totalCount);
@@ -944,20 +1077,29 @@ export class ProfileComponent implements OnInit {
         this.loadingMoreTimeline.set(false);
       },
       error: () => {
+        if (reqId !== this.timelineRequestSeq) {
+          return;
+        }
         this.loadingMoreTimeline.set(false);
-        this.timelineError.set('Unable to load more posts right now.');
+        this.loadMoreError.set('Unable to load more posts right now.');
       }
     });
   }
 
   private loadTimeline(userId: string): void {
+    const reqId = ++this.timelineRequestSeq;
     this.loadingTimeline.set(true);
+    this.loadingMoreTimeline.set(false);
     this.timelineError.set(null);
+    this.loadMoreError.set(null);
     this.timelineNextCursor.set(null);
     this.timelineHasMore.set(false);
 
     this.postService.getFeed(this.timelinePageSize, 0, userId).subscribe({
       next: (feed) => {
+        if (reqId !== this.timelineRequestSeq) {
+          return;
+        }
         const posts = this.deduplicatePosts(feed.posts);
         this.timelinePosts.set(posts);
         this.timelineTotalCount.set(typeof feed.totalCount === 'number' ? feed.totalCount : posts.length);
@@ -966,6 +1108,9 @@ export class ProfileComponent implements OnInit {
         this.loadingTimeline.set(false);
       },
       error: () => {
+        if (reqId !== this.timelineRequestSeq) {
+          return;
+        }
         this.timelinePosts.set([]);
         this.timelineTotalCount.set(0);
         this.loadingTimeline.set(false);
@@ -986,9 +1131,11 @@ export class ProfileComponent implements OnInit {
     return result;
   }
 
-  private applyProfile(user: UserProfile): void {
+  private applyProfile(user: UserProfile, syncForm = true): void {
     this.profileUser.set(user);
-    this.syncFormFromProfile(user);
+    if (syncForm) {
+      this.syncFormFromProfile(user);
+    }
   }
 
   private syncFormFromProfile(user: UserProfile): void {
@@ -999,23 +1146,27 @@ export class ProfileComponent implements OnInit {
   }
 
   saveProfile(): void {
-    if (!this.isOwnProfile()) {
+    if (!this.isOwnProfile() || this.saving()) {
       return;
     }
 
     this.statusMessage.set(null);
     this.errorMessage.set(null);
+    this.invalidField.set(null);
 
     const trimmedDisplayName = this.displayName.trim();
     if (!trimmedDisplayName) {
+      this.invalidField.set('displayName');
       this.errorMessage.set('Display name is required.');
       return;
     }
     if (!this.isValidOptionalHttpUrl(this.avatarUrl)) {
+      this.invalidField.set('avatarUrl');
       this.errorMessage.set('Avatar URL must be a valid http:// or https:// URL.');
       return;
     }
     if (!this.isValidOptionalHttpUrl(this.coverUrl)) {
+      this.invalidField.set('coverUrl');
       this.errorMessage.set('Cover image URL must be a valid http:// or https:// URL.');
       return;
     }
@@ -1034,6 +1185,7 @@ export class ProfileComponent implements OnInit {
           this.applyProfile(updated);
           this.saving.set(false);
           this.editing.set(false);
+          this.invalidField.set(null);
           this.statusMessage.set('Profile updated.');
         },
         error: (err) => {
@@ -1048,12 +1200,16 @@ export class ProfileComponent implements OnInit {
     this.errorMessage.set(null);
     this.friendService.sendRequest(targetUserId).subscribe({
       next: (res) => {
-        this.friendshipStatus.set(res.status);
-        this.friendBusy.set(false);
+        if (this.profileUser()?.id === targetUserId) {
+          this.friendshipStatus.set(res.status);
+          this.friendBusy.set(false);
+        }
       },
       error: () => {
-        this.friendBusy.set(false);
-        this.errorMessage.set('Could not send friend request.');
+        if (this.profileUser()?.id === targetUserId) {
+          this.friendBusy.set(false);
+          this.errorMessage.set('Could not send friend request.');
+        }
       }
     });
   }
@@ -1063,12 +1219,16 @@ export class ProfileComponent implements OnInit {
     this.errorMessage.set(null);
     this.friendService.acceptRequest(targetUserId).subscribe({
       next: (res) => {
-        this.friendshipStatus.set(res.status);
-        this.friendBusy.set(false);
+        if (this.profileUser()?.id === targetUserId) {
+          this.friendshipStatus.set(res.status);
+          this.friendBusy.set(false);
+        }
       },
       error: () => {
-        this.friendBusy.set(false);
-        this.errorMessage.set('Could not accept friend request.');
+        if (this.profileUser()?.id === targetUserId) {
+          this.friendBusy.set(false);
+          this.errorMessage.set('Could not accept friend request.');
+        }
       }
     });
   }
@@ -1078,12 +1238,16 @@ export class ProfileComponent implements OnInit {
     this.errorMessage.set(null);
     this.friendService.rejectRequest(targetUserId).subscribe({
       next: (res) => {
-        this.friendshipStatus.set(res.status);
-        this.friendBusy.set(false);
+        if (this.profileUser()?.id === targetUserId) {
+          this.friendshipStatus.set(res.status);
+          this.friendBusy.set(false);
+        }
       },
       error: () => {
-        this.friendBusy.set(false);
-        this.errorMessage.set('Could not reject friend request.');
+        if (this.profileUser()?.id === targetUserId) {
+          this.friendBusy.set(false);
+          this.errorMessage.set('Could not reject friend request.');
+        }
       }
     });
   }
@@ -1093,12 +1257,16 @@ export class ProfileComponent implements OnInit {
     this.errorMessage.set(null);
     this.friendService.cancelRequest(targetUserId).subscribe({
       next: (res) => {
-        this.friendshipStatus.set(res.status);
-        this.friendBusy.set(false);
+        if (this.profileUser()?.id === targetUserId) {
+          this.friendshipStatus.set(res.status);
+          this.friendBusy.set(false);
+        }
       },
       error: () => {
-        this.friendBusy.set(false);
-        this.errorMessage.set('Could not cancel friend request.');
+        if (this.profileUser()?.id === targetUserId) {
+          this.friendBusy.set(false);
+          this.errorMessage.set('Could not cancel friend request.');
+        }
       }
     });
   }
@@ -1108,12 +1276,16 @@ export class ProfileComponent implements OnInit {
     this.errorMessage.set(null);
     this.friendService.unfriend(targetUserId).subscribe({
       next: (res) => {
-        this.friendshipStatus.set(res.status);
-        this.friendBusy.set(false);
+        if (this.profileUser()?.id === targetUserId) {
+          this.friendshipStatus.set(res.status);
+          this.friendBusy.set(false);
+        }
       },
       error: () => {
-        this.friendBusy.set(false);
-        this.errorMessage.set('Could not remove friend.');
+        if (this.profileUser()?.id === targetUserId) {
+          this.friendBusy.set(false);
+          this.errorMessage.set('Could not remove friend.');
+        }
       }
     });
   }

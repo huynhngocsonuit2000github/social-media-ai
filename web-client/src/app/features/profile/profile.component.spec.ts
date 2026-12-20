@@ -1,6 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
-import { of, throwError } from 'rxjs';
+import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
+import { BehaviorSubject, Subject, of, throwError } from 'rxjs';
 import { vi } from 'vitest';
 import { ProfileComponent } from './profile.component';
 import { AuthService } from '../../core/services/auth.service';
@@ -311,5 +311,256 @@ describe('ProfileComponent', () => {
     expect(likeBtn.getAttribute('aria-pressed')).toBe('false');
     expect(likeBtn.textContent).toContain('Like');
     expect(compiled.querySelector('.timeline-post .stats')?.textContent).toContain('1 like');
+  });
+
+  it('sets aria-invalid and aria-describedby on invalid edit profile fields', () => {
+    const { fixture } = setupTestBed({ queryParams: { edit: '1' } });
+    const compiled = fixture.nativeElement as HTMLElement;
+
+    const nameInput = compiled.querySelector('#profile-display-name') as HTMLInputElement;
+    const avatarInput = compiled.querySelector('#profile-avatar-url') as HTMLInputElement;
+    const coverInput = compiled.querySelector('#profile-cover-url') as HTMLInputElement;
+
+    fixture.componentInstance.displayName = '   ';
+    fixture.componentInstance.saveProfile();
+    fixture.detectChanges();
+    expect(nameInput.getAttribute('aria-invalid')).toBe('true');
+    expect(nameInput.getAttribute('aria-describedby')).toBe('profile-edit-error');
+    expect(avatarInput.getAttribute('aria-invalid')).toBeNull();
+
+    fixture.componentInstance.displayName = 'Alice';
+    fixture.componentInstance.avatarUrl = 'javascript:alert(1)';
+    fixture.componentInstance.saveProfile();
+    fixture.detectChanges();
+    expect(avatarInput.getAttribute('aria-invalid')).toBe('true');
+    expect(avatarInput.getAttribute('aria-describedby')).toBe('profile-edit-error');
+    expect(nameInput.getAttribute('aria-invalid')).toBeNull();
+
+    fixture.componentInstance.avatarUrl = '';
+    fixture.componentInstance.coverUrl = 'ftp://invalid.example.com/cover.png';
+    fixture.componentInstance.saveProfile();
+    fixture.detectChanges();
+    expect(coverInput.getAttribute('aria-invalid')).toBe('true');
+    expect(coverInput.getAttribute('aria-describedby')).toBe('profile-edit-error');
+
+    fixture.componentInstance.cancelEdit();
+    fixture.detectChanges();
+    expect(fixture.componentInstance.invalidField()).toBeNull();
+  });
+
+  it('keeps loaded timeline posts on loadMore failure, retries inline, and deduplicates cursor pages', () => {
+    const initialFeed: FeedResponse = {
+      posts: [
+        {
+          id: 'post-1',
+          authorId: ownerUser.id,
+          authorUsername: 'alice',
+          authorDisplayName: 'Alice',
+          content: 'First page post',
+          createdAtUtc: '2026-01-03T00:00:00Z',
+          updatedAtUtc: '2026-01-03T00:00:00Z',
+          isEdited: false,
+          commentCount: 0,
+          likeCount: 1,
+          isLikedByCurrentUser: false,
+          audience: 'Public'
+        }
+      ],
+      totalCount: 2,
+      nextCursor: 'cursor-1',
+      hasMore: true
+    };
+    const { fixture, postServiceSpy } = setupTestBed({ feedResponse: initialFeed });
+    const compiled = fixture.nativeElement as HTMLElement;
+
+    postServiceSpy.getFeed.mockReturnValueOnce(throwError(() => new Error('Timeout')));
+    const loadMoreBtn = Array.from(compiled.querySelectorAll('.pagination-row button')).find((b) =>
+      b.textContent?.includes('Load more posts')
+    ) as HTMLButtonElement;
+    loadMoreBtn.click();
+    fixture.detectChanges();
+
+    expect(compiled.querySelectorAll('.timeline-post').length).toBe(1);
+    expect(compiled.querySelector('.timeline-post .post-content')?.textContent).toContain('First page post');
+    expect(compiled.querySelector('.load-more-error')?.textContent).toContain(
+      'Unable to load more posts right now.'
+    );
+
+    postServiceSpy.getFeed.mockReturnValueOnce(
+      of({
+        posts: [
+          initialFeed.posts[0],
+          {
+            ...initialFeed.posts[0],
+            id: 'post-2',
+            content: 'Second page post'
+          }
+        ],
+        totalCount: 2,
+        nextCursor: null,
+        hasMore: false
+      })
+    );
+
+    const retryBtn = compiled.querySelector('.load-more-error button') as HTMLButtonElement;
+    retryBtn.click();
+    fixture.detectChanges();
+
+    expect(compiled.querySelectorAll('.timeline-post').length).toBe(2);
+    expect(compiled.querySelector('.load-more-error')).toBeNull();
+    expect(compiled.textContent).toContain('Second page post');
+  });
+
+  it('preserves in-progress edits when loadMe refreshes the current user', () => {
+    const loadMe$ = new Subject<UserProfile>();
+    const authServiceSpy = {
+      loadMe: vi.fn(() => loadMe$.asObservable()),
+      getUserProfile: vi.fn(() => of(otherUser)),
+      updateProfile: vi.fn(() => of(ownerUser)),
+      logout: vi.fn(),
+      isAuthenticated: vi.fn(() => true),
+      currentUser: (() => ownerUser) as unknown as AuthService['currentUser']
+    };
+    const postServiceSpy = {
+      getFeed: vi.fn(() => of({ posts: [], totalCount: 0 }))
+    };
+
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      imports: [ProfileComponent],
+      providers: [
+        provideRouter([]),
+        { provide: AuthService, useValue: authServiceSpy },
+        { provide: FriendService, useValue: { getStatus: vi.fn(() => of({ status: 'None' })) } },
+        { provide: PostService, useValue: postServiceSpy },
+        {
+          provide: ActivatedRoute,
+          useValue: {
+            paramMap: of(convertToParamMap({})),
+            queryParamMap: of(convertToParamMap({ edit: '1' }))
+          }
+        }
+      ]
+    });
+
+    const fixture = TestBed.createComponent(ProfileComponent);
+    fixture.detectChanges();
+
+    expect(fixture.componentInstance.displayName).toBe('Alice');
+    fixture.componentInstance.displayName = 'Alice Draft';
+
+    loadMe$.next(ownerUser);
+    fixture.detectChanges();
+
+    expect(fixture.componentInstance.displayName).toBe('Alice Draft');
+  });
+
+  it('keeps session on transient loadMe error and logs out on 401', () => {
+    const makeHarness = (status: number) => {
+      const authServiceSpy = {
+        loadMe: vi.fn(() => throwError(() => ({ status }))),
+        getUserProfile: vi.fn(() => of(otherUser)),
+        updateProfile: vi.fn(() => of(ownerUser)),
+        logout: vi.fn(),
+        isAuthenticated: vi.fn(() => true),
+        currentUser: (() => ownerUser) as unknown as AuthService['currentUser']
+      };
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        imports: [ProfileComponent],
+        providers: [
+          provideRouter([]),
+          { provide: AuthService, useValue: authServiceSpy },
+          { provide: FriendService, useValue: { getStatus: vi.fn(() => of({ status: 'None' })) } },
+          { provide: PostService, useValue: { getFeed: vi.fn(() => of({ posts: [], totalCount: 0 })) } },
+          { provide: ActivatedRoute, useValue: { paramMap: of(convertToParamMap({})) } }
+        ]
+      });
+      const router = TestBed.inject(Router);
+      const navigateSpy = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+      const fixture = TestBed.createComponent(ProfileComponent);
+      fixture.detectChanges();
+      return { fixture, authServiceSpy, navigateSpy };
+    };
+
+    const transient = makeHarness(500);
+    expect(transient.authServiceSpy.logout).not.toHaveBeenCalled();
+    expect(transient.navigateSpy).not.toHaveBeenCalled();
+    expect((transient.fixture.nativeElement as HTMLElement).querySelector('.error-banner')?.textContent).toContain(
+      'Unable to refresh profile details right now.'
+    );
+
+    const unauth = makeHarness(401);
+    expect(unauth.authServiceSpy.logout).toHaveBeenCalledTimes(1);
+    expect(unauth.navigateSpy).toHaveBeenCalledWith(['/login']);
+  });
+
+  it('renders safe owner avatar URL on timeline posts and rejects unsafe URL schemes', () => {
+    const { fixture } = setupTestBed();
+    const component = fixture.componentInstance;
+    const compiled = fixture.nativeElement as HTMLElement;
+
+    const timelineAvatarImg = compiled.querySelector('.timeline-post app-avatar img') as HTMLImageElement | null;
+    expect(timelineAvatarImg?.getAttribute('src')).toBe('https://example.com/alice.png');
+    expect(component.getSafeAvatarUrl('javascript:alert(1)')).toBeNull();
+    expect(component.getSafeAvatarUrl('https://example.com/a.png')).toBe('https://example.com/a.png');
+  });
+
+  it('ignores stale profile and friend status responses when switching routes quickly', () => {
+    const carolUser: UserProfile = {
+      ...otherUser,
+      id: '33333333-3333-3333-3333-333333333333',
+      username: 'carol',
+      displayName: 'Carol'
+    };
+    const paramMap$ = new BehaviorSubject(convertToParamMap({ id: otherUser.id }));
+    const bobProfile$ = new Subject<UserProfile>();
+    const carolProfile$ = new Subject<UserProfile>();
+    const bobStatus$ = new Subject<{ status: 'None' }>();
+    const carolStatus$ = new Subject<{ status: 'Accepted' }>();
+
+    const authServiceSpy = {
+      loadMe: vi.fn(() => of(ownerUser)),
+      getUserProfile: vi.fn((id: string) =>
+        id === otherUser.id ? bobProfile$.asObservable() : carolProfile$.asObservable()
+      ),
+      updateProfile: vi.fn(() => of(ownerUser)),
+      logout: vi.fn(),
+      isAuthenticated: vi.fn(() => true),
+      currentUser: (() => ownerUser) as unknown as AuthService['currentUser']
+    };
+    const friendServiceSpy = {
+      getStatus: vi.fn((id: string) =>
+        id === otherUser.id ? bobStatus$.asObservable() : carolStatus$.asObservable()
+      )
+    };
+
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      imports: [ProfileComponent],
+      providers: [
+        provideRouter([]),
+        { provide: AuthService, useValue: authServiceSpy },
+        { provide: FriendService, useValue: friendServiceSpy },
+        { provide: PostService, useValue: { getFeed: vi.fn(() => of({ posts: [], totalCount: 0 })) } },
+        { provide: ActivatedRoute, useValue: { paramMap: paramMap$.asObservable() } }
+      ]
+    });
+
+    const fixture = TestBed.createComponent(ProfileComponent);
+    fixture.detectChanges();
+
+    paramMap$.next(convertToParamMap({ id: carolUser.id }));
+    fixture.detectChanges();
+
+    carolProfile$.next(carolUser);
+    carolStatus$.next({ status: 'Accepted' });
+    bobProfile$.next(otherUser);
+    bobStatus$.next({ status: 'None' });
+    fixture.detectChanges();
+
+    expect(fixture.componentInstance.profileUser()?.id).toBe(carolUser.id);
+    expect(fixture.componentInstance.friendshipStatus()).toBe('Accepted');
+    expect((fixture.nativeElement as HTMLElement).querySelector('h1')?.textContent).toContain('Carol');
   });
 });
