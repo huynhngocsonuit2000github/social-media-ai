@@ -228,4 +228,54 @@ describe('NotificationsComponent', () => {
     expect(compiled.querySelector('[role="alert"]')).toBeNull();
     expect(compiled.querySelectorAll('.notification-card').length).toBe(1);
   });
+
+  it('deduplicates username prefix when displayName is blank and links actor name once for keyboard nav', () => {
+    const noDisplayNameItem: NotificationResponse = {
+      ...unreadItem,
+      id: 'notif-no-name',
+      actorUsername: 'charlie',
+      actorDisplayName: '',
+      message: 'charlie commented on your post.'
+    };
+    const { fixture } = setup({ items: [noDisplayNameItem] });
+    const compiled = fixture.nativeElement as HTMLElement;
+
+    expect(fixture.componentInstance.notificationText(noDisplayNameItem)).toBe('commented on your post.');
+    expect(compiled.querySelector('.notif-text')?.textContent?.trim()).toBe('charlie commented on your post.');
+
+    const actorLink = compiled.querySelector('.actor-link') as HTMLAnchorElement | null;
+    expect(actorLink).not.toBeNull();
+    expect(actorLink?.textContent?.trim()).toBe('charlie');
+    expect(actorLink?.getAttribute('href')).toBe(`/users/${noDisplayNameItem.actorUserId}`);
+
+    const avatarLink = compiled.querySelector('.notif-avatar-link');
+    expect(avatarLink?.getAttribute('tabindex')).toBe('-1');
+    expect(avatarLink?.getAttribute('aria-hidden')).toBe('true');
+
+    const markBtn = compiled.querySelector('.mark-read-btn') as HTMLButtonElement | null;
+    expect(markBtn?.hasAttribute('aria-label')).toBe(false);
+    expect(markBtn?.textContent?.trim()).toBe('Mark as read');
+  });
+
+  it('keeps notification unread when markAsRead fails and blocks concurrent markAllAsRead', () => {
+    const secondUnread: NotificationResponse = { ...unreadItem, id: 'notif-2' };
+    const { fixture, notificationServiceSpy } = setup({ items: [unreadItem, secondUnread] });
+    const compiled = fixture.nativeElement as HTMLElement;
+
+    notificationServiceSpy.markAsRead.mockReturnValueOnce(
+      throwError(() => ({ error: { message: 'Persist failed' } }))
+    );
+
+    const markBtn = compiled.querySelector('.mark-read-btn') as HTMLButtonElement;
+    markBtn.click();
+    fixture.detectChanges();
+
+    expect(compiled.querySelectorAll('.notification-card.unread').length).toBe(2);
+    expect(compiled.querySelector('[role="alert"]')?.textContent).toContain('Persist failed');
+
+    notificationServiceSpy.markAsRead.mockClear();
+    fixture.componentInstance.markingId.set('notif-1');
+    fixture.componentInstance.markAllAsRead();
+    expect(notificationServiceSpy.markAsRead).not.toHaveBeenCalled();
+  });
 });

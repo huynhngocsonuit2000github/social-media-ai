@@ -383,4 +383,44 @@ describe('SearchComponent', () => {
       queryParams: { q: 'alice', tab: 'users', page: 1 }
     });
   });
+
+  it('retries search when re-submitting the same query after an error', () => {
+    const { fixture, searchServiceSpy, navigateSpy } = setup({ q: 'alice', tab: 'users', page: '1' });
+    const compiled = fixture.nativeElement as HTMLElement;
+
+    searchServiceSpy.searchUsers.mockReturnValueOnce(
+      throwError(() => ({ error: { message: 'Temporary search outage' } }))
+    );
+    fixture.componentInstance.retrySearch();
+    fixture.detectChanges();
+
+    expect(compiled.querySelector('[role="alert"]')?.textContent).toContain('Temporary search outage');
+
+    navigateSpy.mockClear();
+    searchServiceSpy.searchUsers.mockClear();
+    fixture.componentInstance.queryInput = 'alice';
+    fixture.componentInstance.submitSearch();
+    fixture.detectChanges();
+
+    expect(navigateSpy).not.toHaveBeenCalled();
+    expect(searchServiceSpy.searchUsers).toHaveBeenCalledWith('alice', 1, 10);
+    expect(compiled.querySelector('[role="alert"]')).toBeNull();
+    expect(compiled.textContent).toContain('Alice Johnson');
+  });
+
+  it('renders Posts result count header and marks duplicate avatar links non-focusable', () => {
+    const { fixture } = setup({ q: 'alice', tab: 'posts', page: '1' });
+    const compiled = fixture.nativeElement as HTMLElement;
+
+    expect(compiled.querySelector('.results-head-card .title')?.textContent?.trim()).toBe('Posts · 1 result');
+    const postAvatarLink = compiled.querySelector('.post-card .result-avatar-link');
+    expect(postAvatarLink?.getAttribute('tabindex')).toBe('-1');
+    expect(postAvatarLink?.getAttribute('aria-hidden')).toBe('true');
+
+    const { fixture: usersFixture } = setup({ q: 'alice', tab: 'users', page: '1' });
+    const usersCompiled = usersFixture.nativeElement as HTMLElement;
+    const userAvatarLink = usersCompiled.querySelector('.result-row .result-avatar-link');
+    expect(userAvatarLink?.getAttribute('tabindex')).toBe('-1');
+    expect(userAvatarLink?.getAttribute('aria-hidden')).toBe('true');
+  });
 });

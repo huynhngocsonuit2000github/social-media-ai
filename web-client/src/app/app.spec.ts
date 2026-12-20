@@ -3,10 +3,12 @@ import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
+import { Subject, of } from 'rxjs';
 import { vi } from 'vitest';
 import { App } from './app';
 import { UserProfile } from './core/models/auth.models';
 import { AuthService } from './core/services/auth.service';
+import { NotificationService } from './core/services/notification.service';
 
 describe('App', () => {
   const signedInUser: UserProfile = {
@@ -165,5 +167,85 @@ describe('App', () => {
     fixture.componentInstance.currentUrl.set('/registration');
     fixture.detectChanges();
     expect(fixture.componentInstance.isAuthRoute()).toBe(true);
+  });
+
+  it('should track total unread notification count from backend even when unread items are outside the rail slice', () => {
+    localStorage.removeItem('social_media_theme');
+    document.documentElement.removeAttribute('data-theme');
+    TestBed.resetTestingModule();
+
+    const changed$ = new Subject<void>();
+    const notifications = [
+      {
+        id: 'n1',
+        recipientUserId: signedInUser.id,
+        actorUserId: 'u2',
+        actorUsername: 'bob',
+        actorDisplayName: 'Bob',
+        postId: 'p1',
+        commentId: 'c1',
+        type: 'comment',
+        message: 'Bob commented on your post.',
+        isRead: true,
+        createdAtUtc: '2026-01-03T00:00:00Z'
+      },
+      {
+        id: 'n2',
+        recipientUserId: signedInUser.id,
+        actorUserId: 'u3',
+        actorUsername: 'carol',
+        actorDisplayName: 'Carol',
+        postId: 'p1',
+        commentId: 'c2',
+        type: 'comment',
+        message: 'Carol commented on your post.',
+        isRead: true,
+        createdAtUtc: '2026-01-02T00:00:00Z'
+      },
+      {
+        id: 'n3',
+        recipientUserId: signedInUser.id,
+        actorUserId: 'u4',
+        actorUsername: 'dana',
+        actorDisplayName: 'Dana',
+        postId: 'p1',
+        commentId: 'c3',
+        type: 'comment',
+        message: 'Dana commented on your post.',
+        isRead: false,
+        createdAtUtc: '2026-01-01T00:00:00Z'
+      }
+    ];
+
+    const authStub = {
+      isAuthenticated: signal(true),
+      currentUser: signal<UserProfile | null>(signedInUser),
+      logout: vi.fn()
+    };
+
+    TestBed.configureTestingModule({
+      imports: [App],
+      providers: [
+        provideRouter([]),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: AuthService, useValue: authStub },
+        {
+          provide: NotificationService,
+          useValue: {
+            notificationsChanged$: changed$.asObservable(),
+            getNotifications: vi.fn(() => of({ notifications, totalCount: 3, unreadCount: 1 }))
+          }
+        }
+      ]
+    });
+
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    fixture.detectChanges();
+
+    expect(fixture.componentInstance.railNotifications().length).toBe(2);
+    expect(fixture.componentInstance.unreadNotificationCount()).toBe(1);
+    expect((fixture.nativeElement as HTMLElement).querySelector('.account .unread-dot')).not.toBeNull();
   });
 });

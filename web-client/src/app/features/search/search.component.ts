@@ -125,7 +125,7 @@ type SearchTab = 'users' | 'posts';
             <div class="result-list">
               @for (user of users(); track user.id) {
                 <div class="result-row">
-                  <a [routerLink]="['/users', user.id]" class="result-avatar-link">
+                  <a [routerLink]="['/users', user.id]" class="result-avatar-link" tabindex="-1" aria-hidden="true">
                     <app-avatar [src]="user.avatarUrl" [name]="user.displayName || user.username" size="md" />
                   </a>
                   <div class="grow result-detail">
@@ -159,13 +159,16 @@ type SearchTab = 'users' | 'posts';
               </app-empty-state>
             </section>
           } @else {
+            <div class="card results-head-card">
+              <h2 class="title">Posts · {{ postTotalCount() }} {{ postTotalCount() === 1 ? 'result' : 'results' }}</h2>
+            </div>
             @for (post of posts(); track post.id) {
               <article class="card post post-card">
                 <div class="row">
-                  <a [routerLink]="['/users', post.authorId]" class="result-avatar-link">
+                  <a [routerLink]="['/users', post.authorId]" class="result-avatar-link" tabindex="-1" aria-hidden="true">
                     <app-avatar [name]="post.authorDisplayName || post.authorUsername" size="md" />
                   </a>
-                  <div class="grow">
+                  <div class="grow post-meta">
                     <div class="name">
                       <a [routerLink]="['/users', post.authorId]">{{ post.authorDisplayName || post.authorUsername }}</a>
                     </div>
@@ -262,6 +265,10 @@ type SearchTab = 'users' | 'posts';
       color: var(--brand-text);
       border-bottom-color: var(--brand);
     }
+    .search-tab:focus-visible {
+      outline-offset: -3px;
+      border-radius: 8px;
+    }
     .search-loading-wrap {
       display: flex;
       flex-direction: column;
@@ -292,8 +299,17 @@ type SearchTab = 'users' | 'posts';
       padding: 18px 19px 12px;
       border-bottom: 1px solid var(--line);
     }
-    .results-head .title {
+    .results-head .title,
+    .results-head-card .title {
       margin: 0;
+    }
+    .results-head-card {
+      padding: 16px 19px;
+      margin-bottom: 12px;
+    }
+    .post-meta {
+      min-width: 0;
+      overflow-wrap: anywhere;
     }
     .result-row {
       display: flex;
@@ -313,6 +329,7 @@ type SearchTab = 'users' | 'posts';
     }
     .result-detail {
       min-width: 0;
+      overflow-wrap: anywhere;
     }
     .result-detail .name a:hover {
       text-decoration: underline;
@@ -367,7 +384,8 @@ type SearchTab = 'users' | 'posts';
         gap: 18px;
         margin-top: 12px;
       }
-      .results-head {
+      .results-head,
+      .results-head-card {
         padding: 15px 15px 11px;
       }
       .result-row {
@@ -482,6 +500,10 @@ export class SearchComponent implements OnInit {
     }
 
     this.validationError.set(null);
+    if (trimmed === this.activeQuery() && this.page() === 1 && (this.usersError() || this.postsError())) {
+      this.executeSearch(trimmed, 1);
+      return;
+    }
     void this.router.navigate(['/search'], {
       queryParams: { q: trimmed, tab: this.activeTab(), page: 1 }
     });

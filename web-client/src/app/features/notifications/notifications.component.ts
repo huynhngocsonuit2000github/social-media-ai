@@ -1,5 +1,6 @@
 import { CommonModule } from '@angular/common';
 import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
 import { Subscription, catchError, forkJoin, map, of } from 'rxjs';
 import { NotificationResponse } from '../../core/models/post.models';
@@ -86,12 +87,12 @@ import { SkeletonComponent } from '../../shared/components/skeleton/skeleton.com
                 [class.unread]="!item.isRead"
                 [class.read]="item.isRead"
               >
-                <a [routerLink]="['/users', item.actorUserId]" class="notif-avatar-link">
+                <a [routerLink]="['/users', item.actorUserId]" class="notif-avatar-link" tabindex="-1" aria-hidden="true">
                   <app-avatar [name]="item.actorDisplayName || item.actorUsername" size="md" />
                 </a>
                 <div class="grow notification-message">
                   <div class="notif-text">
-                    <strong>{{ item.actorDisplayName || item.actorUsername }}</strong>
+                    <strong><a [routerLink]="['/users', item.actorUserId]" class="actor-link">{{ item.actorDisplayName || item.actorUsername }}</a></strong>
                     {{ notificationText(item) }}
                   </div>
                   <div class="small notif-meta">
@@ -103,7 +104,6 @@ import { SkeletonComponent } from '../../shared/components/skeleton/skeleton.com
                   <button
                     type="button"
                     class="mark-read-btn"
-                    aria-label="Mark as read"
                     title="Mark as read"
                     [disabled]="markingId() === item.id || markingAll()"
                     (click)="markAsRead(item.id)"
@@ -233,6 +233,9 @@ import { SkeletonComponent } from '../../shared/components/skeleton/skeleton.com
       line-height: 1.4;
       color: var(--ink);
     }
+    .actor-link:hover {
+      text-decoration: underline;
+    }
     .notif-meta {
       margin-top: 3px;
     }
@@ -312,8 +315,12 @@ export class NotificationsComponent implements OnInit {
     const raw = item.message?.trim();
     if (raw) {
       const displayName = item.actorDisplayName?.trim();
+      const username = item.actorUsername?.trim();
       if (displayName && raw.startsWith(`${displayName} `)) {
         return raw.slice(displayName.length + 1);
+      }
+      if (username && raw.startsWith(`${username} `)) {
+        return raw.slice(username.length + 1);
       }
       return raw;
     }
@@ -354,7 +361,10 @@ export class NotificationsComponent implements OnInit {
     this.markingId.set(id);
     this.errorMessage.set(null);
 
-    this.notificationService.markAsRead(id).subscribe({
+    this.notificationService
+      .markAsRead(id)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
       next: () => {
         this.notifications.update((current) =>
           current.map((item) => (item.id === id ? { ...item, isRead: true } : item))
@@ -370,7 +380,7 @@ export class NotificationsComponent implements OnInit {
 
   markAllAsRead(): void {
     const unread = this.notifications().filter((n) => !n.isRead);
-    if (unread.length === 0 || this.markingAll()) return;
+    if (unread.length === 0 || this.markingAll() || this.markingId() !== null) return;
     this.markingAll.set(true);
     this.errorMessage.set(null);
 
@@ -381,7 +391,9 @@ export class NotificationsComponent implements OnInit {
           catchError(() => of({ id: item.id, ok: false as const }))
         )
       )
-    ).subscribe((results) => {
+    )
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((results) => {
       const succeeded = new Set(results.filter((r) => r.ok).map((r) => r.id));
       const failedCount = results.length - succeeded.size;
 
