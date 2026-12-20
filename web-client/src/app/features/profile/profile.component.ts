@@ -2,8 +2,9 @@ import { CommonModule } from '@angular/common';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
+import { Observable } from 'rxjs';
 import { UserProfile } from '../../core/models/auth.models';
-import { FriendshipStatus } from '../../core/models/friend.models';
+import { FriendshipStatus, FriendshipStatusResponse } from '../../core/models/friend.models';
 import { PostAudience, PostResponse } from '../../core/models/post.models';
 import { AuthService } from '../../core/services/auth.service';
 import { FriendService } from '../../core/services/friend.service';
@@ -24,9 +25,10 @@ type ProfileTab = 'posts' | 'about';
     } @else if (profileError()) {
       <div class="error-banner" role="alert">
         <span>{{ profileError() }}</span>
+        <button type="button" class="secondary" (click)="retryLoad()">Retry</button>
       </div>
     } @else if (profileUser(); as user) {
-      <section class="card">
+      <section class="card profile-card">
         <div
           class="cover cover-banner"
           [class.has-cover]="!!getSafeCoverBackground(user.coverUrl)"
@@ -40,37 +42,42 @@ type ProfileTab = 'posts' | 'about';
             size="xl"
           />
 
-          <div class="row spread identity-header" style="align-items: flex-start; flex-wrap: wrap">
+          <div class="row spread identity-header">
             <div class="grow">
               <h1>{{ user.displayName || user.username }}</h1>
               <div class="small">@{{ user.username }}</div>
             </div>
 
             @if (isOwnProfile()) {
-              <button type="button" class="secondary" (click)="editing.set(!editing())">
+              <button
+                type="button"
+                class="secondary"
+                [attr.aria-expanded]="editing()"
+                (click)="toggleEditor()"
+              >
                 {{ editing() ? 'Close editor' : 'Edit profile' }}
               </button>
             } @else if (authService.isAuthenticated()) {
-              @if (friendshipStatus() === 'None') {
-                <button
-                  type="button"
-                  class="primary friend-btn-primary"
-                  [disabled]="friendBusy()"
-                  (click)="sendFriendRequest(user.id)"
-                >
-                  Add Friend
-                </button>
-              } @else if (friendshipStatus() === 'PendingOutgoing') {
-                <button
-                  type="button"
-                  class="secondary"
-                  [disabled]="friendBusy()"
-                  (click)="cancelFriendRequest(user.id)"
-                >
-                  Cancel Request
-                </button>
-              } @else if (friendshipStatus() === 'PendingIncoming') {
-                <div class="row">
+              <div class="profile-friend-actions">
+                @if (friendshipStatus() === 'None') {
+                  <button
+                    type="button"
+                    class="primary friend-btn-primary"
+                    [disabled]="friendBusy()"
+                    (click)="sendFriendRequest(user.id)"
+                  >
+                    Add Friend
+                  </button>
+                } @else if (friendshipStatus() === 'PendingOutgoing') {
+                  <button
+                    type="button"
+                    class="secondary"
+                    [disabled]="friendBusy()"
+                    (click)="cancelFriendRequest(user.id)"
+                  >
+                    Cancel Request
+                  </button>
+                } @else if (friendshipStatus() === 'PendingIncoming') {
                   <button
                     type="button"
                     class="primary"
@@ -87,53 +94,117 @@ type ProfileTab = 'posts' | 'about';
                   >
                     Reject
                   </button>
-                </div>
-              } @else if (friendshipStatus() === 'Accepted') {
-                <button
-                  type="button"
-                  class="secondary"
-                  [disabled]="friendBusy()"
-                  (click)="unfriendUser(user.id)"
-                >
-                  Unfriend
-                </button>
-              }
+                } @else if (friendshipStatus() === 'Accepted') {
+                  <button
+                    type="button"
+                    class="ghost unfriend-btn"
+                    [disabled]="friendBusy()"
+                    (click)="unfriendUser(user.id)"
+                  >
+                    Unfriend
+                  </button>
+                }
+              </div>
             }
           </div>
 
-          <p style="margin: 15px 0">{{ user.bio || 'No bio added yet.' }}</p>
+          <p class="profile-bio">{{ user.bio || 'No bio added yet.' }}</p>
+        </div>
+
+        <div class="profile-tabs" role="tablist" aria-label="Profile sections">
+          <button
+            id="profile-tab-posts"
+            type="button"
+            role="tab"
+            class="profile-tab-btn"
+            [class.active]="activeTab() === 'posts'"
+            [attr.aria-selected]="activeTab() === 'posts'"
+            aria-controls="profile-panel-posts"
+            (click)="activeTab.set('posts')"
+          >
+            Posts
+          </button>
+          <button
+            id="profile-tab-about"
+            type="button"
+            role="tab"
+            class="profile-tab-btn"
+            [class.active]="activeTab() === 'about'"
+            [attr.aria-selected]="activeTab() === 'about'"
+            aria-controls="profile-panel-about"
+            (click)="activeTab.set('about')"
+          >
+            About
+          </button>
         </div>
       </section>
 
       @if (statusMessage()) {
-        <div class="notice status-banner" role="status" style="margin-bottom: 16px">{{ statusMessage() }}</div>
+        <div class="notice status-banner" role="status">{{ statusMessage() }}</div>
       }
       @if (errorMessage()) {
         <div class="error-banner" role="alert">{{ errorMessage() }}</div>
       }
 
       @if (isOwnProfile() && editing()) {
-        <section class="card">
+        <section class="card edit-card" aria-label="Edit profile">
           <h2 class="title">Edit profile details</h2>
           <form class="edit-form" (ngSubmit)="saveProfile()">
-            <label class="field">
-              <span class="small">Display name</span>
-              <input class="query" type="text" name="displayName" [(ngModel)]="displayName" required />
+            <label class="field" for="profile-display-name">
+              <span class="small field-label">Display name</span>
+              <input
+                id="profile-display-name"
+                class="query"
+                type="text"
+                name="displayName"
+                [(ngModel)]="displayName"
+                maxlength="100"
+                required
+              />
             </label>
-            <label class="field">
-              <span class="small">Avatar URL</span>
-              <input class="query" type="url" name="avatarUrl" [(ngModel)]="avatarUrl" />
+            <label class="field" for="profile-avatar-url">
+              <span class="small field-label">Avatar URL</span>
+              <input
+                id="profile-avatar-url"
+                class="query"
+                type="url"
+                name="avatarUrl"
+                [(ngModel)]="avatarUrl"
+                maxlength="500"
+                placeholder="https://..."
+              />
             </label>
-            <label class="field">
-              <span class="small">Cover image URL</span>
-              <input class="query" type="url" name="coverUrl" [(ngModel)]="coverUrl" />
+            <label class="field" for="profile-cover-url">
+              <span class="small field-label">Cover image URL</span>
+              <input
+                id="profile-cover-url"
+                class="query"
+                type="url"
+                name="coverUrl"
+                [(ngModel)]="coverUrl"
+                maxlength="500"
+                placeholder="https://..."
+              />
             </label>
-            <label class="field">
-              <span class="small">Bio</span>
-              <textarea class="query" name="bio" [(ngModel)]="bio" rows="3" maxlength="500"></textarea>
+            <label class="field" for="profile-bio">
+              <span class="row spread field-label-row">
+                <span class="small field-label">Bio</span>
+                <span class="small">{{ bio.length }} / 500</span>
+              </span>
+              <textarea
+                id="profile-bio"
+                class="query"
+                name="bio"
+                [(ngModel)]="bio"
+                rows="3"
+                maxlength="500"
+              ></textarea>
             </label>
-            <div class="row spread">
-              <button type="button" class="secondary" (click)="logout()">Log Out</button>
+            <div class="row spread edit-actions">
+              <div class="row edit-actions-left">
+                <button type="button" class="secondary" (click)="logout()">Log Out</button>
+                <button type="button" class="ghost" [disabled]="saving()" (click)="cancelEdit()">Cancel</button>
+              </div>
               <button type="submit" class="primary" [disabled]="saving()">
                 {{ saving() ? 'Saving...' : 'Save profile' }}
               </button>
@@ -142,89 +213,210 @@ type ProfileTab = 'posts' | 'about';
         </section>
       }
 
-      <div class="tabs" role="tablist" aria-label="Profile sections">
-        <button
-          id="profile-tab-posts"
-          type="button"
-          role="tab"
-          class="chip"
-          [class.active]="activeTab() === 'posts'"
-          [attr.aria-selected]="activeTab() === 'posts'"
-          (click)="activeTab.set('posts')"
-        >
-          Posts
-        </button>
-        <button
-          id="profile-tab-about"
-          type="button"
-          role="tab"
-          class="chip"
-          [class.active]="activeTab() === 'about'"
-          [attr.aria-selected]="activeTab() === 'about'"
-          (click)="activeTab.set('about')"
-        >
-          About
-        </button>
-      </div>
-
       @if (activeTab() === 'posts') {
-        @if (loadingTimeline()) {
-          <app-skeleton variant="post" [count]="2" />
-        } @else if (timelinePosts().length === 0) {
-          <app-empty-state
-            title="No posts on this timeline"
-            message="Shared posts visible to you will appear here."
-          />
-        } @else {
-          @for (post of timelinePosts(); track post.id) {
-            <article class="card post timeline-post">
-              <div class="row">
-                <app-avatar [name]="post.authorDisplayName || post.authorUsername" size="md" />
-                <div class="grow">
-                  <div class="name">{{ post.authorDisplayName || post.authorUsername }}</div>
-                  <div class="small">
-                    {{ post.createdAtUtc | date: 'mediumDate' }} ·
-                    <span class="audience-badge">{{ formatAudience(post.audience) }}</span>
+        <div id="profile-panel-posts" role="tabpanel" aria-labelledby="profile-tab-posts" class="profile-body-grid">
+          <aside class="card intro-card" aria-label="Profile introduction">
+            <h2 class="title">Intro</h2>
+            <p class="intro-bio">{{ user.bio || 'No bio added yet.' }}</p>
+            <div class="line"></div>
+            <div class="intro-meta">
+              <div class="small">Handle: @{{ user.username }}</div>
+              <div class="small">Joined: {{ user.createdAtUtc | date: 'mediumDate' }}</div>
+            </div>
+          </aside>
+
+          <div class="timeline-col">
+            @if (loadingTimeline()) {
+              <app-skeleton variant="post" [count]="2" />
+            } @else if (timelinePosts().length === 0) {
+              <app-empty-state
+                title="No posts on this timeline"
+                message="Shared posts visible to you will appear here."
+              />
+            } @else {
+              @for (post of timelinePosts(); track post.id) {
+                <article class="card post timeline-post">
+                  <div class="row">
+                    <app-avatar
+                      [src]="post.authorId === user.id ? user.avatarUrl : null"
+                      [name]="post.authorDisplayName || post.authorUsername"
+                      size="md"
+                    />
+                    <div class="grow">
+                      <div class="name">{{ post.authorDisplayName || post.authorUsername }}</div>
+                      <div class="small">
+                        {{ post.createdAtUtc | date: 'mediumDate' }} ·
+                        <span class="audience-badge">{{ formatAudience(post.audience) }}</span>
+                      </div>
+                    </div>
                   </div>
-                </div>
-              </div>
-              <p class="post-content">{{ post.content }}</p>
-              <div class="stats">
-                <span>♡ {{ post.likeCount }} {{ post.likeCount === 1 ? 'like' : 'likes' }}</span>
-                <span>{{ post.commentCount }} {{ post.commentCount === 1 ? 'comment' : 'comments' }}</span>
-              </div>
-              @if (authService.isAuthenticated()) {
-                <div class="actions">
-                  <button
-                    type="button"
-                    [class.liked]="post.isLikedByCurrentUser"
-                    (click)="toggleTimelineLike(post)"
-                  >
-                    <span aria-hidden="true">♡</span>
-                    Like
-                  </button>
-                  <button type="button" (click)="openPostInFeed(post.id)">
-                    <span aria-hidden="true">▤</span>
-                    Comment
-                  </button>
-                </div>
+                  <p class="post-content">{{ post.content }}</p>
+                  <div class="stats">
+                    <span>♡ {{ post.likeCount }} {{ post.likeCount === 1 ? 'like' : 'likes' }}</span>
+                    <span>{{ post.commentCount }} {{ post.commentCount === 1 ? 'comment' : 'comments' }}</span>
+                  </div>
+                  @if (authService.isAuthenticated()) {
+                    <div class="actions">
+                      <button
+                        type="button"
+                        [class.liked]="post.isLikedByCurrentUser"
+                        [attr.aria-pressed]="post.isLikedByCurrentUser"
+                        (click)="toggleTimelineLike(post)"
+                      >
+                        <span aria-hidden="true">♡</span>
+                        {{ post.isLikedByCurrentUser ? 'Liked' : 'Like' }}
+                      </button>
+                      <button type="button" (click)="openPostInFeed(post.id)">
+                        <span aria-hidden="true">▤</span>
+                        Comment
+                      </button>
+                    </div>
+                  }
+                </article>
               }
-            </article>
-          }
-        }
+            }
+          </div>
+        </div>
       } @else {
-        <section class="card">
+        <section id="profile-panel-about" role="tabpanel" aria-labelledby="profile-tab-about" class="card">
           <h2 class="title">About</h2>
-          <p style="margin: 0 0 8px">{{ user.bio || 'No bio added yet.' }}</p>
-          <div class="small">Username: @{{ user.username }}</div>
-          <div class="small">Joined: {{ user.createdAtUtc | date: 'mediumDate' }}</div>
+          <p class="intro-bio">{{ user.bio || 'No bio added yet.' }}</p>
+          <div class="line"></div>
+          <div class="intro-meta">
+            <div class="small">Username: @{{ user.username }}</div>
+            <div class="small">Joined: {{ user.createdAtUtc | date: 'mediumDate' }}</div>
+          </div>
         </section>
       }
     }
   `,
   styles: [`
     :host { display: block; min-width: 0; }
-    .field { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; }
+    .profile-card {
+      padding-bottom: 0;
+      overflow: hidden;
+    }
+    .identity-header {
+      align-items: flex-start;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+    .profile-friend-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .profile-bio {
+      margin: 14px 0 16px;
+      overflow-wrap: anywhere;
+      line-height: 1.5;
+    }
+    .profile-tabs {
+      display: flex;
+      gap: 22px;
+      border-top: 1px solid var(--line);
+      margin: 0 -19px;
+      padding: 0 19px;
+      overflow-x: auto;
+    }
+    .profile-tab-btn {
+      padding: 13px 2px;
+      min-height: 44px;
+      font-weight: 750;
+      color: var(--muted);
+      border-bottom: 3px solid transparent;
+      white-space: nowrap;
+      transition: color 0.15s ease, border-color 0.15s ease;
+    }
+    .profile-tab-btn:hover {
+      color: var(--ink);
+    }
+    .profile-tab-btn.active {
+      color: var(--brand-text);
+      border-bottom-color: var(--brand);
+    }
+    .status-banner {
+      margin-bottom: 16px;
+    }
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      margin-bottom: 12px;
+    }
+    .field-label {
+      font-weight: 700;
+      color: var(--ink);
+    }
+    .field-label-row {
+      gap: 8px;
+    }
+    .edit-actions {
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 4px;
+    }
+    .edit-actions-left {
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .profile-body-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1.45fr);
+      gap: 16px;
+      align-items: start;
+    }
+    .intro-card {
+      min-width: 0;
+    }
+    .intro-bio {
+      margin: 0;
+      overflow-wrap: anywhere;
+      line-height: 1.5;
+    }
+    .intro-meta {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .timeline-col {
+      min-width: 0;
+    }
+    .unfriend-btn:hover:not(:disabled) {
+      background: var(--err-bg);
+      color: var(--err-text);
+    }
+    @media (max-width: 900px) {
+      .profile-body-grid {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 0;
+      }
+    }
+    @media (max-width: 767px) {
+      .profile-tabs {
+        margin: 0 -15px;
+        padding: 0 15px;
+        gap: 18px;
+      }
+      .profile-friend-actions {
+        width: 100%;
+      }
+      .profile-friend-actions button {
+        flex: 1 1 0;
+        min-width: 100px;
+      }
+      .edit-actions {
+        flex-direction: column-reverse;
+        align-items: stretch;
+      }
+      .edit-actions-left {
+        justify-content: space-between;
+      }
+      .edit-actions-left button {
+        flex: 1 1 0;
+      }
+    }
   `]
 })
 export class ProfileComponent implements OnInit {
@@ -238,6 +430,9 @@ export class ProfileComponent implements OnInit {
   avatarUrl = '';
   coverUrl = '';
   bio = '';
+
+  private currentRouteUserId: string | null = null;
+  private editQueryRequested = false;
 
   readonly activeTab = signal<ProfileTab>('posts');
   readonly editing = signal(false);
@@ -290,30 +485,64 @@ export class ProfileComponent implements OnInit {
 
   ngOnInit(): void {
     this.route.queryParamMap?.subscribe((qp) => {
-      if (qp.get('edit') === '1') {
+      this.editQueryRequested = qp.get('edit') === '1';
+      if (this.editQueryRequested && this.isOwnProfile()) {
         this.editing.set(true);
       }
     });
 
     this.route.paramMap.subscribe((params) => {
       const routeUserId = params.get('id');
+      this.currentRouteUserId = routeUserId;
       this.statusMessage.set(null);
       this.errorMessage.set(null);
       this.profileError.set(null);
-
-      if (routeUserId && routeUserId !== this.authService.currentUser()?.id) {
-        this.editing.set(false);
-        if (this.authService.isAuthenticated()) {
-          this.friendService.getStatus(routeUserId).subscribe({
-            next: (res) => this.friendshipStatus.set(res.status),
-            error: () => this.friendshipStatus.set('None')
-          });
-        }
-        this.loadOtherUserProfile(routeUserId);
-      } else {
-        this.loadOwnProfile();
-      }
+      this.friendshipStatus.set('None');
+      this.friendBusy.set(false);
+      this.loadProfileForRoute(routeUserId);
     });
+  }
+
+  retryLoad(): void {
+    this.profileError.set(null);
+    this.loadProfileForRoute(this.currentRouteUserId);
+  }
+
+  toggleEditor(): void {
+    this.errorMessage.set(null);
+    if (this.editing()) {
+      this.cancelEdit();
+    } else {
+      const current = this.profileUser();
+      if (current) {
+        this.resetFormFields(current);
+      }
+      this.editing.set(true);
+    }
+  }
+
+  cancelEdit(): void {
+    const current = this.profileUser();
+    if (current) {
+      this.resetFormFields(current);
+    }
+    this.errorMessage.set(null);
+    this.editing.set(false);
+  }
+
+  private loadProfileForRoute(routeUserId: string | null): void {
+    if (routeUserId && routeUserId !== this.authService.currentUser()?.id) {
+      this.editing.set(false);
+      if (this.authService.isAuthenticated()) {
+        this.friendService.getStatus(routeUserId).subscribe({
+          next: (res) => this.friendshipStatus.set(res.status),
+          error: () => this.friendshipStatus.set('None')
+        });
+      }
+      this.loadOtherUserProfile(routeUserId);
+    } else {
+      this.loadOwnProfile();
+    }
   }
 
   private loadOwnProfile(): void {
@@ -321,6 +550,9 @@ export class ProfileComponent implements OnInit {
     if (current) {
       this.applyProfile(current);
       this.loadingProfile.set(false);
+      if (this.editQueryRequested) {
+        this.editing.set(true);
+      }
       this.loadTimeline(current.id);
     } else {
       this.loadingProfile.set(true);
@@ -330,12 +562,23 @@ export class ProfileComponent implements OnInit {
       next: (user) => {
         this.applyProfile(user);
         this.loadingProfile.set(false);
-        this.loadTimeline(user.id);
+        if (this.editQueryRequested) {
+          this.editing.set(true);
+        }
+        if (!current || current.id !== user.id) {
+          this.loadTimeline(user.id);
+        }
       },
-      error: () => {
+      error: (err) => {
         this.loadingProfile.set(false);
-        this.authService.logout();
-        void this.router.navigate(['/login']);
+        if (err?.status === 401 || err?.status === 403) {
+          this.authService.logout();
+          void this.router.navigate(['/login']);
+          return;
+        }
+        if (!current) {
+          this.profileError.set('Unable to load your profile. Please try again.');
+        }
       }
     });
   }
@@ -348,15 +591,23 @@ export class ProfileComponent implements OnInit {
         this.loadingProfile.set(false);
         this.loadTimeline(user.id);
       },
-      error: () => {
+      error: (err) => {
         this.profileUser.set(null);
         this.loadingProfile.set(false);
-        this.profileError.set('User profile could not be found.');
+        this.profileError.set(
+          err?.status === 404
+            ? 'User profile could not be found.'
+            : 'Unable to load user profile. Please try again.'
+        );
       }
     });
   }
 
   toggleTimelineLike(post: PostResponse): void {
+    if (!this.authService.isAuthenticated()) {
+      return;
+    }
+
     const request$ = post.isLikedByCurrentUser
       ? this.postService.unlikePost?.(post.id)
       : this.postService.likePost?.(post.id);
@@ -372,6 +623,9 @@ export class ProfileComponent implements OnInit {
               : p
           )
         );
+      },
+      error: () => {
+        this.errorMessage.set('Failed to update like status.');
       }
     });
   }
@@ -396,6 +650,10 @@ export class ProfileComponent implements OnInit {
 
   private applyProfile(user: UserProfile): void {
     this.profileUser.set(user);
+    this.resetFormFields(user);
+  }
+
+  private resetFormFields(user: UserProfile): void {
     this.displayName = user.displayName;
     this.avatarUrl = user.avatarUrl ?? '';
     this.coverUrl = user.coverUrl ?? '';
@@ -405,14 +663,33 @@ export class ProfileComponent implements OnInit {
   saveProfile(): void {
     this.statusMessage.set(null);
     this.errorMessage.set(null);
+
+    const trimmedName = this.displayName.trim();
+    if (!trimmedName) {
+      this.errorMessage.set('Display name is required.');
+      return;
+    }
+
+    const trimmedAvatar = this.avatarUrl.trim();
+    if (trimmedAvatar && !this.isHttpUrl(trimmedAvatar)) {
+      this.errorMessage.set('Avatar URL must start with http:// or https://.');
+      return;
+    }
+
+    const trimmedCover = this.coverUrl.trim();
+    if (trimmedCover && !this.isHttpUrl(trimmedCover)) {
+      this.errorMessage.set('Cover image URL must start with http:// or https://.');
+      return;
+    }
+
     this.saving.set(true);
 
     this.authService
       .updateProfile({
-        displayName: this.displayName,
-        avatarUrl: this.avatarUrl || null,
-        coverUrl: this.coverUrl || null,
-        bio: this.bio || null
+        displayName: trimmedName,
+        avatarUrl: trimmedAvatar || null,
+        coverUrl: trimmedCover || null,
+        bio: this.bio.trim() || null
       })
       .subscribe({
         next: (updated) => {
@@ -429,58 +706,86 @@ export class ProfileComponent implements OnInit {
   }
 
   sendFriendRequest(targetUserId: string): void {
-    this.friendBusy.set(true);
-    this.friendService.sendRequest(targetUserId).subscribe({
-      next: (res) => {
-        this.friendshipStatus.set(res.status);
-        this.friendBusy.set(false);
-      },
-      error: () => this.friendBusy.set(false)
-    });
+    this.runFriendAction(
+      () => this.friendService.sendRequest(targetUserId),
+      'Friend request sent.',
+      'Failed to send friend request.'
+    );
   }
 
   acceptFriendRequest(targetUserId: string): void {
-    this.friendBusy.set(true);
-    this.friendService.acceptRequest(targetUserId).subscribe({
-      next: (res) => {
-        this.friendshipStatus.set(res.status);
-        this.friendBusy.set(false);
-      },
-      error: () => this.friendBusy.set(false)
-    });
+    this.runFriendAction(
+      () => this.friendService.acceptRequest(targetUserId),
+      'Friend request accepted.',
+      'Failed to accept friend request.'
+    );
   }
 
   rejectFriendRequest(targetUserId: string): void {
-    this.friendBusy.set(true);
-    this.friendService.rejectRequest(targetUserId).subscribe({
-      next: (res) => {
-        this.friendshipStatus.set(res.status);
-        this.friendBusy.set(false);
-      },
-      error: () => this.friendBusy.set(false)
-    });
+    this.runFriendAction(
+      () => this.friendService.rejectRequest(targetUserId),
+      'Friend request rejected.',
+      'Failed to reject friend request.'
+    );
   }
 
   cancelFriendRequest(targetUserId: string): void {
-    this.friendBusy.set(true);
-    this.friendService.cancelRequest(targetUserId).subscribe({
-      next: (res) => {
-        this.friendshipStatus.set(res.status);
-        this.friendBusy.set(false);
-      },
-      error: () => this.friendBusy.set(false)
-    });
+    this.runFriendAction(
+      () => this.friendService.cancelRequest(targetUserId),
+      'Friend request cancelled.',
+      'Failed to cancel friend request.'
+    );
   }
 
   unfriendUser(targetUserId: string): void {
+    this.runFriendAction(
+      () => this.friendService.unfriend(targetUserId),
+      'Friend removed.',
+      'Failed to remove friend.'
+    );
+  }
+
+  private runFriendAction(
+    invoke: () => Observable<FriendshipStatusResponse>,
+    successMessage: string,
+    fallbackError: string
+  ): void {
+    if (this.friendBusy()) {
+      return;
+    }
+
     this.friendBusy.set(true);
-    this.friendService.unfriend(targetUserId).subscribe({
+    this.statusMessage.set(null);
+    this.errorMessage.set(null);
+
+    invoke().subscribe({
       next: (res) => {
         this.friendshipStatus.set(res.status);
+        this.statusMessage.set(successMessage);
         this.friendBusy.set(false);
       },
-      error: () => this.friendBusy.set(false)
+      error: (err) => {
+        this.friendBusy.set(false);
+        if (err?.status === 401) {
+          this.errorMessage.set('Your session expired. Sign in again to continue.');
+        } else if (err?.status === 403) {
+          this.errorMessage.set(err?.error?.message ?? 'You do not have permission to perform this action.');
+        } else if (err?.status === 404) {
+          this.errorMessage.set(err?.error?.message ?? 'This user or friend request is no longer available.');
+        } else {
+          this.errorMessage.set(err?.error?.message ?? fallbackError);
+        }
+      }
     });
+  }
+
+  private isHttpUrl(value: string): boolean {
+    try {
+      const parsed = new URL(value);
+      return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+    } catch {
+      return false;
+    }
   }
 
   logout(): void {
