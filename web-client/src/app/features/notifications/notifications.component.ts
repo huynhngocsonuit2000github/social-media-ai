@@ -1,7 +1,8 @@
 import { CommonModule } from '@angular/common';
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
-import { forkJoin } from 'rxjs';
+import { Subscription, catchError, forkJoin, map, of } from 'rxjs';
 import { NotificationResponse } from '../../core/models/post.models';
 import { NotificationService } from '../../core/services/notification.service';
 import { AvatarComponent } from '../../shared/components/avatar/avatar.component';
@@ -14,7 +15,7 @@ import { SkeletonComponent } from '../../shared/components/skeleton/skeleton.com
   imports: [CommonModule, RouterLink, AvatarComponent, SkeletonComponent, EmptyStateComponent],
   template: `
     <div class="heading">
-      <h1>Activity</h1>
+      <h1>Notifications</h1>
     </div>
 
     @if (errorMessage()) {
@@ -25,25 +26,32 @@ import { SkeletonComponent } from '../../shared/components/skeleton/skeleton.com
     }
 
     @if (loading()) {
-      <app-skeleton variant="notification" [count]="3" />
+      <div class="notif-loading-wrap">
+        <div class="card notif-status-card" role="status" aria-live="polite">
+          <span class="status-label">Loading notifications…</span>
+        </div>
+        <app-skeleton variant="notification" [count]="3" />
+      </div>
     } @else {
-      <section class="card">
-        <div class="row spread" style="flex-wrap: wrap">
-          <h2 class="title" style="margin: 0">
-            Notifications<span class="notif-count-label">
-              ·
-              @if (unreadCount() > 0) {
-                <span>{{ unreadCount() }} unread {{ unreadCount() === 1 ? 'notification' : 'notifications' }}</span>
-              } @else {
-                <span>All caught up</span>
-              }
-            </span>
-          </h2>
+      <section class="card notifications-card">
+        <div class="notifications-head">
+          <div class="notifications-title-group">
+            <h2 class="title">Recent activity</h2>
+            @if (orderedNotifications().length > 0 || !errorMessage()) {
+              <span class="pill" [class.pill-muted]="unreadCount() === 0">
+                @if (unreadCount() > 0) {
+                  {{ unreadCount() }} unread {{ unreadCount() === 1 ? 'notification' : 'notifications' }}
+                } @else {
+                  All caught up
+                }
+              </span>
+            }
+          </div>
           @if (unreadCount() > 0) {
             <button
               type="button"
-              class="secondary"
-              [disabled]="markingAll()"
+              class="secondary mark-all-btn"
+              [disabled]="markingAll() || markingId() !== null"
               (click)="markAllAsRead()"
             >
               {{ markingAll() ? 'Marking...' : 'Mark all as read' }}
@@ -51,96 +59,239 @@ import { SkeletonComponent } from '../../shared/components/skeleton/skeleton.com
           }
         </div>
 
-        <div class="line"></div>
-
         @if (orderedNotifications().length === 0) {
-          <app-empty-state
-            title="No notifications yet"
-            message="When friends react, comment, or connect with you, updates will appear here."
-          />
+          @if (errorMessage()) {
+            <div class="empty-error-note">
+              <p class="small">Notifications could not be loaded. Use Retry above to try again.</p>
+            </div>
+          } @else {
+            <app-empty-state
+              [embedded]="true"
+              title="No notifications yet"
+              message="You're all caught up. When friends react, comment, or connect with you, updates will appear here."
+            />
+          }
         } @else {
-          @for (item of orderedNotifications(); track item.id) {
-            @if (!item.isRead) {
-              <div class="row notice notification-card unread">
-                <a [routerLink]="['/users', item.actorUserId]">
+          @if (unreadCount() === 0) {
+            <div class="all-read-banner" role="status">
+              <span class="all-read-title">You're up to date</span>
+              <span class="small">All notifications have been read.</span>
+            </div>
+          }
+
+          <div class="notification-list" role="list" aria-label="Notifications">
+            @for (item of orderedNotifications(); track item.id) {
+              <div
+                class="notification-card"
+                role="listitem"
+                [class.unread]="!item.isRead"
+                [class.read]="item.isRead"
+              >
+                <a [routerLink]="['/users', item.actorUserId]" class="notif-avatar-link" tabindex="-1" aria-hidden="true">
                   <app-avatar [name]="item.actorDisplayName || item.actorUsername" size="md" />
                 </a>
                 <div class="grow notification-message">
-                  <strong>{{ item.actorDisplayName || item.actorUsername }}</strong>
-                  {{ notificationText(item) }}
-                  <div class="small">
+                  <div class="notif-text">
+                    <strong><a [routerLink]="['/users', item.actorUserId]" class="actor-link">{{ item.actorDisplayName || item.actorUsername }}</a></strong>
+                    {{ notificationText(item) }}
+                  </div>
+                  <div class="small notif-meta">
                     <time [attr.datetime]="item.createdAtUtc">{{ item.createdAtUtc | date: 'mediumDate' }}</time>
-                    · @{{ item.actorUsername }} · Unread
+                    · @{{ item.actorUsername }} · {{ item.isRead ? 'Read' : 'Unread' }}
                   </div>
                 </div>
-                <button
-                  type="button"
-                  class="mark-read-btn"
-                  aria-label="Mark as read"
-                  title="Mark as read"
-                  [disabled]="markingId() === item.id"
-                  (click)="markAsRead(item.id)"
-                >
-                  <span aria-hidden="true">●</span>
-                  <span class="sr-only">Mark as read</span>
-                </button>
-              </div>
-            } @else {
-              <div class="person notification-card">
-                <a [routerLink]="['/users', item.actorUserId]">
-                  <app-avatar [name]="item.actorDisplayName || item.actorUsername" size="lg" />
-                </a>
-                <div class="grow notification-message">
-                  <strong>{{ item.actorDisplayName || item.actorUsername }}</strong>
-                  {{ notificationText(item) }}
-                  <div class="small">
-                    <time [attr.datetime]="item.createdAtUtc">{{ item.createdAtUtc | date: 'mediumDate' }}</time>
-                    · @{{ item.actorUsername }} · Read
-                  </div>
-                </div>
+                @if (!item.isRead) {
+                  <button
+                    type="button"
+                    class="mark-read-btn"
+                    title="Mark as read"
+                    [disabled]="markingId() === item.id || markingAll()"
+                    (click)="markAsRead(item.id)"
+                  >
+                    <span class="unread-dot-glyph" aria-hidden="true"></span>
+                    <span class="sr-only">Mark as read</span>
+                  </button>
+                }
               </div>
             }
-          }
+          </div>
         }
       </section>
     }
   `,
   styles: [`
     :host { display: block; min-width: 0; }
-    .notice + .notice { margin-top: 12px; }
-    .mark-read-btn {
-      width: 28px;
-      height: 28px;
-      border-radius: 8px;
-      display: grid;
-      place-items: center;
-      color: var(--brand-text);
+    .notif-loading-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .notif-status-card {
+      margin-bottom: 0;
+      padding: 14px 19px;
+    }
+    .status-label {
+      color: var(--muted);
+      font-weight: 600;
+    }
+    .notifications-card {
+      padding: 0;
+      overflow: hidden;
+    }
+    .notifications-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+      padding: 18px 19px;
+      border-bottom: 1px solid var(--line);
+    }
+    .notifications-title-group {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      min-width: 0;
+    }
+    .notifications-head .title {
+      margin: 0;
+    }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      background: var(--soft);
+      color: var(--soft-text);
+      border-radius: 999px;
+      padding: 5px 11px;
+      font-size: 12px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+    .pill.pill-muted {
+      background: var(--field);
+      color: var(--muted);
+    }
+    .mark-all-btn {
       flex-shrink: 0;
     }
-    .mark-read-btn:hover { background: var(--surface); }
+    .all-read-banner {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px 12px;
+      padding: 12px 19px;
+      background: var(--field);
+      border-bottom: 1px solid var(--line);
+    }
+    .all-read-title {
+      font-weight: 700;
+      font-size: 13.5px;
+      color: var(--ink);
+    }
+    .empty-error-note {
+      padding: 24px 19px;
+      text-align: center;
+    }
+    .empty-error-note p {
+      margin: 0;
+    }
+    .notification-list {
+      display: flex;
+      flex-direction: column;
+    }
+    .notification-card {
+      display: flex;
+      align-items: center;
+      gap: 13px;
+      padding: 15px 19px;
+      border-bottom: 1px solid var(--line);
+      border-left: 3px solid transparent;
+      min-width: 0;
+      transition: background-color 0.15s ease;
+    }
+    .notification-card:last-child {
+      border-bottom: 0;
+    }
+    .notification-card.unread {
+      background: var(--soft);
+      border-left-color: var(--brand);
+    }
+    .notification-card.unread .notif-meta {
+      color: var(--notice-muted);
+    }
+    .notif-avatar-link {
+      display: inline-flex;
+      flex-shrink: 0;
+      border-radius: 50%;
+    }
+    .notification-message {
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
+    .notif-text {
+      line-height: 1.4;
+      color: var(--ink);
+    }
+    .actor-link:hover {
+      text-decoration: underline;
+    }
+    .notif-meta {
+      margin-top: 3px;
+    }
+    .mark-read-btn {
+      width: 40px;
+      height: 40px;
+      min-width: 40px;
+      min-height: 40px;
+      border-radius: 50%;
+      display: inline-grid;
+      place-items: center;
+      flex-shrink: 0;
+      transition: background-color 0.15s ease;
+    }
+    .mark-read-btn:hover:not(:disabled) {
+      background: var(--surface);
+    }
+    .mark-read-btn:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+    .unread-dot-glyph {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--brand);
+      display: block;
+    }
     @media (max-width: 767px) {
-      .notif-count-label {
-        position: absolute;
-        width: 1px;
-        height: 1px;
-        padding: 0;
-        margin: -1px;
-        overflow: hidden;
-        clip: rect(0, 0, 0, 0);
-        white-space: nowrap;
-        border: 0;
+      .notifications-head {
+        padding: 15px;
       }
-      .mark-read-btn { width: 22px; height: 28px; }
-      .notification-card.notice { padding: 9px 12px; }
-      .notification-message {
+      .all-read-banner {
+        padding: 11px 15px;
+      }
+      .notification-card {
+        padding: 13px 12px 13px 15px;
+        gap: 11px;
+      }
+      .notif-text {
         font-size: 13.5px;
-        line-height: 1.35;
+        line-height: 1.38;
+      }
+      .mark-all-btn {
+        padding: 8px 12px;
+        font-size: 13px;
       }
     }
   `]
 })
 export class NotificationsComponent implements OnInit {
   private readonly notificationService = inject(NotificationService);
+  private readonly destroyRef = inject(DestroyRef);
+
+  private loadRequestId = 0;
+  private activeLoadSub?: Subscription;
 
   readonly notifications = signal<NotificationResponse[]>([]);
   readonly orderedNotifications = computed(() => {
@@ -154,6 +305,9 @@ export class NotificationsComponent implements OnInit {
   readonly errorMessage = signal<string | null>(null);
 
   ngOnInit(): void {
+    this.destroyRef.onDestroy(() => {
+      this.activeLoadSub?.unsubscribe();
+    });
     this.loadNotifications();
   }
 
@@ -161,8 +315,12 @@ export class NotificationsComponent implements OnInit {
     const raw = item.message?.trim();
     if (raw) {
       const displayName = item.actorDisplayName?.trim();
+      const username = item.actorUsername?.trim();
       if (displayName && raw.startsWith(`${displayName} `)) {
         return raw.slice(displayName.length + 1);
+      }
+      if (username && raw.startsWith(`${username} `)) {
+        return raw.slice(username.length + 1);
       }
       return raw;
     }
@@ -174,15 +332,22 @@ export class NotificationsComponent implements OnInit {
   }
 
   loadNotifications(): void {
+    const requestId = ++this.loadRequestId;
+    this.activeLoadSub?.unsubscribe();
+
     this.loading.set(true);
     this.errorMessage.set(null);
 
-    this.notificationService.getNotifications().subscribe({
+    this.activeLoadSub = this.notificationService.getNotifications().subscribe({
       next: (res) => {
+        if (requestId !== this.loadRequestId) return;
         this.notifications.set(res.notifications);
         this.loading.set(false);
       },
       error: (err) => {
+        if (requestId !== this.loadRequestId) return;
+        // Clear stale notifications on load error so error states never fabricate content
+        this.notifications.set([]);
         this.loading.set(false);
         this.errorMessage.set(err?.error?.message ?? 'Unable to load notifications.');
       }
@@ -190,10 +355,16 @@ export class NotificationsComponent implements OnInit {
   }
 
   markAsRead(id: string): void {
+    if (this.markingAll() || this.markingId() !== null) {
+      return;
+    }
     this.markingId.set(id);
     this.errorMessage.set(null);
 
-    this.notificationService.markAsRead(id).subscribe({
+    this.notificationService
+      .markAsRead(id)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
       next: () => {
         this.notifications.update((current) =>
           current.map((item) => (item.id === id ? { ...item, isRead: true } : item))
@@ -209,22 +380,36 @@ export class NotificationsComponent implements OnInit {
 
   markAllAsRead(): void {
     const unread = this.notifications().filter((n) => !n.isRead);
-    if (unread.length === 0) return;
+    if (unread.length === 0 || this.markingAll() || this.markingId() !== null) return;
     this.markingAll.set(true);
     this.errorMessage.set(null);
 
-    forkJoin(unread.map((item) => this.notificationService.markAsRead(item.id))).subscribe({
-      next: () => {
-        const readSet = new Set(unread.map((u) => u.id));
+    forkJoin(
+      unread.map((item) =>
+        this.notificationService.markAsRead(item.id).pipe(
+          map(() => ({ id: item.id, ok: true as const })),
+          catchError(() => of({ id: item.id, ok: false as const }))
+        )
+      )
+    )
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((results) => {
+      const succeeded = new Set(results.filter((r) => r.ok).map((r) => r.id));
+      const failedCount = results.length - succeeded.size;
+
+      if (succeeded.size > 0) {
         this.notifications.update((current) =>
-          current.map((item) => (readSet.has(item.id) ? { ...item, isRead: true } : item))
+          current.map((item) => (succeeded.has(item.id) ? { ...item, isRead: true } : item))
         );
-        this.markingAll.set(false);
-      },
-      error: (err) => {
-        this.markingAll.set(false);
-        this.errorMessage.set(err?.error?.message ?? 'Failed to mark notifications as read.');
       }
+      if (failedCount > 0) {
+        this.errorMessage.set(
+          failedCount === results.length
+            ? 'Failed to mark notifications as read.'
+            : `${failedCount} ${failedCount === 1 ? 'notification' : 'notifications'} could not be marked as read. Please try again.`
+        );
+      }
+      this.markingAll.set(false);
     });
   }
 }

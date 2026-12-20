@@ -3,7 +3,7 @@ import { Component, OnInit, computed, effect, inject, signal } from '@angular/co
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
-import { filter } from 'rxjs';
+import { filter, debounceTime } from 'rxjs';
 import { FriendUserResponse } from './core/models/friend.models';
 import { NotificationResponse } from './core/models/post.models';
 import { AuthService } from './core/services/auth.service';
@@ -30,9 +30,7 @@ export class App implements OnInit {
   searchQuery = '';
   readonly railFriends = signal<FriendUserResponse[]>([]);
   readonly railNotifications = signal<NotificationResponse[]>([]);
-  readonly unreadNotificationCount = computed(
-    () => this.railNotifications().filter((n) => !n.isRead).length
-  );
+  readonly unreadNotificationCount = signal(0);
   readonly currentUrl = signal(this.router.url || '/');
   readonly isAuthRoute = computed(() => {
     const path = (this.currentUrl() || '/').split('?')[0].split('#')[0];
@@ -49,6 +47,14 @@ export class App implements OnInit {
         this.currentUrl.set(event.urlAfterRedirects || event.url);
       });
 
+    this.notificationService?.notificationsChanged$
+      ?.pipe(debounceTime(150), takeUntilDestroyed())
+      .subscribe(() => {
+        if (this.authService.isAuthenticated()) {
+          this.loadNotificationsContext();
+        }
+      });
+
     effect(() => {
       const authed = this.authService.isAuthenticated();
       if (authed) {
@@ -56,6 +62,7 @@ export class App implements OnInit {
       } else {
         this.railFriends.set([]);
         this.railNotifications.set([]);
+        this.unreadNotificationCount.set(0);
       }
     });
   }
@@ -98,9 +105,24 @@ export class App implements OnInit {
       error: () => this.railFriends.set([])
     });
 
+    this.loadNotificationsContext();
+  }
+
+  private loadNotificationsContext(): void {
     this.notificationService?.getNotifications?.()?.subscribe({
-      next: (res) => this.railNotifications.set((res?.notifications ?? []).slice(0, 2)),
-      error: () => this.railNotifications.set([])
+      next: (res) => {
+        const items = res?.notifications ?? [];
+        this.railNotifications.set(items.slice(0, 2));
+        this.unreadNotificationCount.set(
+          typeof res?.unreadCount === 'number'
+            ? res.unreadCount
+            : items.filter((n) => !n.isRead).length
+        );
+      },
+      error: () => {
+        this.railNotifications.set([]);
+        this.unreadNotificationCount.set(0);
+      }
     });
   }
 }
