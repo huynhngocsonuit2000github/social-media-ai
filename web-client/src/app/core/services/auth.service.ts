@@ -63,8 +63,10 @@ export class AuthService {
   logout(): void {
     const token = this.tokenSignal();
     this.clearSession();
-    if (token) {
-      this.http.post(`${this.baseUrl}/auth/logout`, {}).subscribe({ error: () => {} });
+    if (token && !isJwtExpired(token)) {
+      this.http
+        .post(`${this.baseUrl}/auth/logout`, {}, { headers: { Authorization: `Bearer ${token}` } })
+        .subscribe({ error: () => {} });
     }
   }
 
@@ -107,15 +109,23 @@ export class AuthService {
     this.tokenSignal.set(response.accessToken);
     this.userSignal.set(response.user);
     if (typeof localStorage !== 'undefined') {
-      localStorage.setItem(TOKEN_STORAGE_KEY, response.accessToken);
-      localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(response.user));
+      try {
+        localStorage.setItem(TOKEN_STORAGE_KEY, response.accessToken);
+        localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(response.user));
+      } catch {
+        // Ignore storage write errors in restricted environments
+      }
     }
   }
 
   private updateStoredUser(user: UserProfile): void {
     this.userSignal.set(user);
     if (typeof localStorage !== 'undefined') {
-      localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(user));
+      try {
+        localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(user));
+      } catch {
+        // Ignore storage write errors in restricted environments
+      }
     }
   }
 
@@ -123,8 +133,12 @@ export class AuthService {
     this.tokenSignal.set(null);
     this.userSignal.set(null);
     if (typeof localStorage !== 'undefined') {
-      localStorage.removeItem(TOKEN_STORAGE_KEY);
-      localStorage.removeItem(USER_STORAGE_KEY);
+      try {
+        localStorage.removeItem(TOKEN_STORAGE_KEY);
+        localStorage.removeItem(USER_STORAGE_KEY);
+      } catch {
+        // Ignore storage removal errors in restricted environments
+      }
     }
   }
 
@@ -132,26 +146,30 @@ export class AuthService {
     if (typeof localStorage === 'undefined') {
       return null;
     }
-    const token = localStorage.getItem(TOKEN_STORAGE_KEY);
-    if (!token || isJwtExpired(token)) {
-      if (token) {
-        localStorage.removeItem(TOKEN_STORAGE_KEY);
-        localStorage.removeItem(USER_STORAGE_KEY);
+    try {
+      const token = localStorage.getItem(TOKEN_STORAGE_KEY);
+      if (!token || isJwtExpired(token)) {
+        if (token) {
+          localStorage.removeItem(TOKEN_STORAGE_KEY);
+          localStorage.removeItem(USER_STORAGE_KEY);
+        }
+        return null;
       }
+      return token;
+    } catch {
       return null;
     }
-    return token;
   }
 
   private readStoredUser(token: string | null): UserProfile | null {
     if (!token || typeof localStorage === 'undefined') {
       return null;
     }
-    const raw = localStorage.getItem(USER_STORAGE_KEY);
-    if (!raw) {
-      return null;
-    }
     try {
+      const raw = localStorage.getItem(USER_STORAGE_KEY);
+      if (!raw) {
+        return null;
+      }
       return JSON.parse(raw) as UserProfile;
     } catch {
       return null;

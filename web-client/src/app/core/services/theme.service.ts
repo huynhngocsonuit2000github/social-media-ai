@@ -24,15 +24,23 @@ export class ThemeService {
     this.themeSignal.set(mode);
     this.applyTheme(mode);
     if (typeof localStorage !== 'undefined') {
-      localStorage.setItem(THEME_STORAGE_KEY, mode);
+      try {
+        localStorage.setItem(THEME_STORAGE_KEY, mode);
+      } catch {
+        // Ignore storage write errors (e.g., restricted/private browsing contexts)
+      }
     }
   }
 
   private readInitialTheme(): ThemeMode {
     if (typeof localStorage !== 'undefined') {
-      const stored = localStorage.getItem(THEME_STORAGE_KEY);
-      if (stored === 'light' || stored === 'dark') {
-        return stored;
+      try {
+        const stored = localStorage.getItem(THEME_STORAGE_KEY);
+        if (stored === 'light' || stored === 'dark') {
+          return stored;
+        }
+      } catch {
+        // Fall through to system preference when storage is unavailable
       }
     }
     if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {

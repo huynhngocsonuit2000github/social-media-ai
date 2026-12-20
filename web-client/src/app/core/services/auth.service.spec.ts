@@ -48,10 +48,40 @@ describe('AuthService', () => {
     service.logout();
     const logoutReq = httpMock.expectOne('/api/auth/logout');
     expect(logoutReq.request.method).toBe('POST');
+    expect(logoutReq.request.headers.get('Authorization')).toBe('Bearer jwt-token');
     logoutReq.flush({ message: 'Logged out' });
 
     expect(service.isAuthenticated()).toBe(false);
     expect(service.currentUser()).toBeNull();
+  });
+
+  it('skips logout API call when token is already expired', () => {
+    const header = btoa(JSON.stringify({ alg: 'HS256', typ: 'JWT' }));
+    const expiredPayload = btoa(JSON.stringify({ sub: 'u1', exp: Math.floor(Date.now() / 1000) - 60 }));
+    const expiredJwt = `${header}.${expiredPayload}.sig`;
+
+    service.login({ identifier: 'alice', password: 'Password123!' }).subscribe();
+    const loginReq = httpMock.expectOne('/api/auth/login');
+    loginReq.flush({
+      accessToken: expiredJwt,
+      expiresAtUtc: '2026-01-01T00:00:00Z',
+      user: {
+        id: 'u1',
+        username: 'alice',
+        email: 'alice@example.com',
+        displayName: 'Alice',
+        avatarUrl: null,
+        coverUrl: null,
+        bio: null,
+        createdAtUtc: '2026-01-01T00:00:00Z',
+        updatedAtUtc: '2026-01-01T00:00:00Z'
+      }
+    });
+
+    service.logout();
+    httpMock.expectNone('/api/auth/logout');
+    expect(service.isAuthenticated()).toBe(false);
+    expect(service.token()).toBeNull();
   });
 
   it('rejects and clears expired JWT tokens from storage', () => {

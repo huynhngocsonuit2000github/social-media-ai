@@ -1,6 +1,6 @@
 import { inject } from '@angular/core';
 import { CanActivateFn, Router } from '@angular/router';
-import { AuthService } from '../services/auth.service';
+import { AuthService, isJwtExpired } from '../services/auth.service';
 
 export const authGuard: CanActivateFn = () => {
   const authService = inject(AuthService);
@@ -8,6 +8,12 @@ export const authGuard: CanActivateFn = () => {
 
   if (authService.isAuthenticated()) {
     return true;
+  }
+
+  const token = authService.token();
+  if (token && isJwtExpired(token)) {
+    authService.handleUnauthorized();
+    return router.createUrlTree(['/login'], { queryParams: { reason: 'session-expired' } });
   }
 
   return router.createUrlTree(['/login']);

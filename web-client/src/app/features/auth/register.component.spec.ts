@@ -95,4 +95,62 @@ describe('RegisterComponent', () => {
 
     expect(navigateSpy).toHaveBeenCalledWith(['/profile']);
   });
+
+  it('uses novalidate and marks invalid inputs with aria-invalid and aria-describedby', () => {
+    const fixture = TestBed.createComponent(RegisterComponent);
+    const component = fixture.componentInstance;
+    fixture.detectChanges();
+
+    const form = fixture.nativeElement.querySelector('form') as HTMLFormElement;
+    expect(form.hasAttribute('novalidate')).toBe(true);
+
+    component.username = 'ab';
+    component.email = 'not-an-email';
+    component.avatarUrl = 'ftp://invalid.example.com/a.png';
+    component.password = '123';
+    component.submit();
+    fixture.detectChanges();
+
+    const usernameInput = fixture.nativeElement.querySelector('#register-username') as HTMLInputElement;
+    const emailInput = fixture.nativeElement.querySelector('#register-email') as HTMLInputElement;
+    const avatarInput = fixture.nativeElement.querySelector('#register-avatar-url') as HTMLInputElement;
+    const passwordInput = fixture.nativeElement.querySelector('#register-password') as HTMLInputElement;
+
+    expect(usernameInput.getAttribute('aria-invalid')).toBe('true');
+    expect(usernameInput.getAttribute('aria-describedby')).toBe('register-username-error');
+    expect(emailInput.getAttribute('aria-invalid')).toBe('true');
+    expect(emailInput.getAttribute('aria-describedby')).toBe('register-email-error');
+    expect(avatarInput.getAttribute('aria-invalid')).toBe('true');
+    expect(avatarInput.getAttribute('aria-describedby')).toBe('register-avatar-error');
+    expect(passwordInput.getAttribute('aria-invalid')).toBe('true');
+    expect(passwordInput.getAttribute('aria-describedby')).toBe('register-password-error');
+
+    component.clearFieldError('avatarUrl');
+    fixture.detectChanges();
+    expect(avatarInput.getAttribute('aria-invalid')).toBeNull();
+  });
+
+  it('rejects non-http avatar URLs and falls back to ProblemDetails detail on server errors', () => {
+    const fixture = TestBed.createComponent(RegisterComponent);
+    const component = fixture.componentInstance;
+    fixture.detectChanges();
+
+    component.username = 'alice';
+    component.email = 'alice@example.com';
+    component.avatarUrl = 'javascript:alert(1)';
+    component.password = 'Password123!';
+    component.submit();
+
+    expect(component.errorMessage()).toBe('Avatar URL must be a valid http(s) URL (500 characters or fewer).');
+
+    component.avatarUrl = 'https://example.com/alice.png';
+    component.submit();
+
+    const req = httpMock.expectOne('/api/auth/register');
+    expect(req.request.body.avatarUrl).toBe('https://example.com/alice.png');
+    req.flush({ detail: 'Registration temporarily unavailable.' }, { status: 500, statusText: 'Server Error' });
+    fixture.detectChanges();
+
+    expect(component.errorMessage()).toBe('Registration temporarily unavailable.');
+  });
 });

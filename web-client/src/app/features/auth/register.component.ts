@@ -4,6 +4,13 @@ import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { AuthService } from '../../core/services/auth.service';
 
+interface RegisterFieldErrors {
+  username?: string;
+  email?: string;
+  avatarUrl?: string;
+  password?: string;
+}
+
 @Component({
   selector: 'app-register',
   standalone: true,
@@ -24,17 +31,25 @@ import { AuthService } from '../../core/services/auth.service';
           <p class="error-banner" role="alert">{{ errorMessage() }}</p>
         }
 
-        <form (ngSubmit)="submit()">
+        <form (ngSubmit)="submit()" novalidate>
           <label for="register-username">Username</label>
           <input
             id="register-username"
             type="text"
             name="username"
             [(ngModel)]="username"
+            (ngModelChange)="clearFieldError('username')"
             required
             minlength="3"
             autocomplete="username"
+            placeholder="your_username"
+            [class.input-invalid]="!!fieldErrors().username"
+            [attr.aria-invalid]="fieldErrors().username ? 'true' : null"
+            [attr.aria-describedby]="fieldErrors().username ? 'register-username-error' : null"
           />
+          @if (fieldErrors().username; as err) {
+            <span id="register-username-error" class="field-error">{{ err }}</span>
+          }
 
           <label for="register-email">Email</label>
           <input
@@ -42,9 +57,17 @@ import { AuthService } from '../../core/services/auth.service';
             type="email"
             name="email"
             [(ngModel)]="email"
+            (ngModelChange)="clearFieldError('email')"
             required
             autocomplete="email"
+            placeholder="you@example.com"
+            [class.input-invalid]="!!fieldErrors().email"
+            [attr.aria-invalid]="fieldErrors().email ? 'true' : null"
+            [attr.aria-describedby]="fieldErrors().email ? 'register-email-error' : null"
           />
+          @if (fieldErrors().email; as err) {
+            <span id="register-email-error" class="field-error">{{ err }}</span>
+          }
 
           <label for="register-display-name">Display Name</label>
           <input
@@ -53,6 +76,7 @@ import { AuthService } from '../../core/services/auth.service';
             name="displayName"
             [(ngModel)]="displayName"
             autocomplete="name"
+            placeholder="Your name"
           />
 
           <label for="register-avatar-url">Avatar URL (optional)</label>
@@ -61,7 +85,15 @@ import { AuthService } from '../../core/services/auth.service';
             type="url"
             name="avatarUrl"
             [(ngModel)]="avatarUrl"
+            (ngModelChange)="clearFieldError('avatarUrl')"
+            placeholder="https://example.com/avatar.png"
+            [class.input-invalid]="!!fieldErrors().avatarUrl"
+            [attr.aria-invalid]="fieldErrors().avatarUrl ? 'true' : null"
+            [attr.aria-describedby]="fieldErrors().avatarUrl ? 'register-avatar-error' : null"
           />
+          @if (fieldErrors().avatarUrl; as err) {
+            <span id="register-avatar-error" class="field-error">{{ err }}</span>
+          }
 
           <label for="register-password">Password</label>
           <input
@@ -69,10 +101,18 @@ import { AuthService } from '../../core/services/auth.service';
             type="password"
             name="password"
             [(ngModel)]="password"
+            (ngModelChange)="clearFieldError('password')"
             required
             minlength="6"
             autocomplete="new-password"
+            placeholder="At least 6 characters"
+            [class.input-invalid]="!!fieldErrors().password"
+            [attr.aria-invalid]="fieldErrors().password ? 'true' : null"
+            [attr.aria-describedby]="fieldErrors().password ? 'register-password-error' : null"
           />
+          @if (fieldErrors().password; as err) {
+            <span id="register-password-error" class="field-error">{{ err }}</span>
+          }
 
           <button type="submit" class="primary" [disabled]="submitting()">
             {{ submitting() ? 'Creating account...' : 'Register' }}
@@ -100,22 +140,49 @@ export class RegisterComponent {
   password = '';
   readonly submitting = signal(false);
   readonly errorMessage = signal<string | null>(null);
+  readonly fieldErrors = signal<RegisterFieldErrors>({});
+
+  clearFieldError(field: keyof RegisterFieldErrors): void {
+    const current = this.fieldErrors();
+    if (!current[field]) {
+      return;
+    }
+    this.fieldErrors.set({ ...current, [field]: undefined });
+  }
 
   submit(): void {
     this.errorMessage.set(null);
+    this.fieldErrors.set({});
 
     const username = this.username.trim();
     const email = this.email.trim();
+    const avatarUrl = this.avatarUrl.trim();
+    const errors: RegisterFieldErrors = {};
+
     if (username.length < 3) {
-      this.errorMessage.set('Username must be at least 3 characters.');
-      return;
+      errors.username = 'Username must be at least 3 characters.';
+    } else if (username.length > 64) {
+      errors.username = 'Username must be 64 characters or fewer.';
     }
+
     if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      this.errorMessage.set('Please enter a valid email address.');
-      return;
+      errors.email = 'Please enter a valid email address.';
     }
+
+    if (avatarUrl) {
+      if (avatarUrl.length > 500 || !this.isHttpUrl(avatarUrl)) {
+        errors.avatarUrl = 'Avatar URL must be a valid http(s) URL (500 characters or fewer).';
+      }
+    }
+
     if (this.password.length < 6) {
-      this.errorMessage.set('Password must be at least 6 characters.');
+      errors.password = 'Password must be at least 6 characters.';
+    }
+
+    const firstError = errors.username ?? errors.email ?? errors.avatarUrl ?? errors.password;
+    if (firstError) {
+      this.fieldErrors.set(errors);
+      this.errorMessage.set(firstError);
       return;
     }
 
@@ -127,7 +194,7 @@ export class RegisterComponent {
         email,
         password: this.password,
         displayName: this.displayName.trim() || undefined,
-        avatarUrl: this.avatarUrl.trim() || undefined
+        avatarUrl: avatarUrl || undefined
       })
       .subscribe({
         next: () => {
@@ -136,8 +203,20 @@ export class RegisterComponent {
         },
         error: (err) => {
           this.submitting.set(false);
-          this.errorMessage.set(err?.error?.message ?? 'Registration failed.');
+          const body = err?.error as { message?: string; detail?: string; title?: string } | null | undefined;
+          this.errorMessage.set(
+            body?.message ?? body?.detail ?? body?.title ?? 'Registration failed.'
+          );
         }
       });
+  }
+
+  private isHttpUrl(value: string): boolean {
+    try {
+      const parsed = new URL(value);
+      return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+    } catch {
+      return false;
+    }
   }
 }

@@ -1,7 +1,8 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { provideRouter, Router } from '@angular/router';
+import { ActivatedRoute, convertToParamMap, provideRouter, Router } from '@angular/router';
+import { of } from 'rxjs';
 import { LoginComponent } from './login.component';
 
 describe('LoginComponent', () => {
@@ -85,5 +86,68 @@ describe('LoginComponent', () => {
     });
 
     expect(navigateSpy).toHaveBeenCalledWith(['/profile']);
+  });
+
+  it('uses novalidate and marks empty login fields with aria-invalid and aria-describedby', () => {
+    const fixture = TestBed.createComponent(LoginComponent);
+    const component = fixture.componentInstance;
+    fixture.detectChanges();
+
+    const form = fixture.nativeElement.querySelector('form') as HTMLFormElement;
+    expect(form.hasAttribute('novalidate')).toBe(true);
+
+    component.identifier = '';
+    component.password = '';
+    component.submit();
+    fixture.detectChanges();
+
+    const identifierInput = fixture.nativeElement.querySelector('#login-identifier') as HTMLInputElement;
+    const passwordInput = fixture.nativeElement.querySelector('#login-password') as HTMLInputElement;
+
+    expect(identifierInput.getAttribute('aria-invalid')).toBe('true');
+    expect(identifierInput.getAttribute('aria-describedby')).toBe('login-identifier-error');
+    expect(passwordInput.getAttribute('aria-invalid')).toBe('true');
+    expect(passwordInput.getAttribute('aria-describedby')).toBe('login-password-error');
+
+    component.clearFieldError('identifier');
+    fixture.detectChanges();
+    expect(identifierInput.getAttribute('aria-invalid')).toBeNull();
+  });
+
+  it('shows session-expired notice when redirected with reason=session-expired and handles ProblemDetails fallback', async () => {
+    TestBed.resetTestingModule();
+    await TestBed.configureTestingModule({
+      imports: [LoginComponent],
+      providers: [
+        provideRouter([]),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        {
+          provide: ActivatedRoute,
+          useValue: {
+            queryParamMap: of(convertToParamMap({ reason: 'session-expired' }))
+          }
+        }
+      ]
+    }).compileComponents();
+
+    httpMock = TestBed.inject(HttpTestingController);
+    const fixture = TestBed.createComponent(LoginComponent);
+    const component = fixture.componentInstance;
+    fixture.detectChanges();
+
+    const statusBanner = fixture.nativeElement.querySelector('[role="status"]');
+    expect(statusBanner?.textContent).toContain('Your session expired. Please sign in again to continue.');
+
+    component.identifier = 'alice';
+    component.password = 'badpass';
+    component.submit();
+
+    const req = httpMock.expectOne('/api/auth/login');
+    req.flush({ detail: 'Authentication service rejected credentials.' }, { status: 401, statusText: 'Unauthorized' });
+    fixture.detectChanges();
+
+    expect(component.sessionExpiredNotice()).toBe(false);
+    expect(component.errorMessage()).toBe('Authentication service rejected credentials.');
   });
 });
