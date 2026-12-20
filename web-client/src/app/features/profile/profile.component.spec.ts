@@ -287,4 +287,29 @@ describe('ProfileComponent', () => {
     expect(component.getSafeCoverBackground('not-a-url')).toBeNull();
     expect(component.getSafeCoverBackground(null)).toBeNull();
   });
+
+  it('toggles like state and updates aria-pressed on timeline posts', () => {
+    const { fixture, postServiceSpy } = setupTestBed();
+    const compiled = fixture.nativeElement as HTMLElement;
+
+    const likeBtn = compiled.querySelector('.timeline-post .actions button') as HTMLButtonElement;
+    expect(likeBtn.getAttribute('aria-pressed')).toBe('false');
+    expect(likeBtn.textContent).toContain('Like');
+
+    likeBtn.click();
+    fixture.detectChanges();
+
+    expect(postServiceSpy.likePost).toHaveBeenCalledWith('post-1');
+    expect(likeBtn.getAttribute('aria-pressed')).toBe('true');
+    expect(likeBtn.textContent).toContain('Liked');
+    expect(compiled.querySelector('.timeline-post .stats')?.textContent).toContain('3 likes');
+
+    likeBtn.click();
+    fixture.detectChanges();
+
+    expect(postServiceSpy.unlikePost).toHaveBeenCalledWith('post-1');
+    expect(likeBtn.getAttribute('aria-pressed')).toBe('false');
+    expect(likeBtn.textContent).toContain('Like');
+    expect(compiled.querySelector('.timeline-post .stats')?.textContent).toContain('1 like');
+  });
 });
